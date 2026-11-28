@@ -1,7 +1,7 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radii, spacing } from '../../theme';
+import { colors, radii, spacing, createThemedStyles } from '../../theme';
 import type { ActiveSessionExercise, SetType, WeightMode } from '../../types';
 import { isWorkingSet } from '../../utils';
 import { Badge, Card } from '../common';
@@ -40,6 +40,7 @@ export function ExerciseSessionCard({
   onSubstitute,
   onRemoveExercise,
 }: ExerciseSessionCardProps): React.JSX.Element {
+  const styles = getStyles();
   const currentWeightMode: WeightMode =
     item.sets[0]?.weightMode ?? item.exercise.defaultWeightMode;
   const completedCount = item.sets.filter((s) => s.completed && isWorkingSet(s.setType)).length;
@@ -177,7 +178,7 @@ export function ExerciseSessionCard({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   card: {
     padding: spacing.md,
     gap: spacing.sm,
@@ -324,4 +325,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.purple,
   },
-});
+}));

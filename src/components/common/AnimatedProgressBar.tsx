@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { colors, radii } from '../../theme';
+import { Animated, Easing, View } from 'react-native';
+import { colors, radii, createThemedStyles } from '../../theme';
 
 interface AnimatedProgressBarProps {
   progress: number; // 0..1
@@ -21,6 +21,7 @@ export function AnimatedProgressBar({
   idealWidthPct,
   duration = 420,
 }: AnimatedProgressBarProps): React.JSX.Element {
+  const styles = getStyles();
   const clamped = Math.max(0, Math.min(1, progress));
   const animVal = useRef(new Animated.Value(0)).current;
 
@@ -64,7 +65,7 @@ export function AnimatedProgressBar({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   track: {
     borderRadius: radii.pill,
     overflow: 'hidden',
@@ -83,4 +84,4 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: radii.pill,
   },
-});
+}));

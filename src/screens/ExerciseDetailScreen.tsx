@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -17,7 +16,7 @@ import {
   SectionHeader,
 } from '../components';
 import { analyticsRepository } from '../repositories';
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import type {
   ExerciseAnalyticsSummary,
   ExerciseChartMetric,
@@ -28,6 +27,7 @@ import { formatShortDate, formatTonnage } from '../utils';
 type Route = RouteProp<RootStackParamList, 'ExerciseDetail'>;
 
 export function ExerciseDetailScreen(): React.JSX.Element {
+  const styles = getStyles();
   const route = useRoute<Route>();
   const { exerciseId } = route.params;
 
@@ -202,7 +202,7 @@ export function ExerciseDetailScreen(): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -322,4 +322,4 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontVariant: ['tabular-nums'],
   },
-});
+}));

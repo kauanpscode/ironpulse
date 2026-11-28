@@ -4,7 +4,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Switch,
   Text,
   TextInput,
@@ -16,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Chip, FadeInView } from '../components';
 import { useAuth } from '../context';
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import {
   TRAINING_GOALS,
   type AuthStackParamList,
@@ -26,6 +25,7 @@ import {
 type Nav = NativeStackNavigationProp<AuthStackParamList, 'Register'>;
 
 export function RegisterScreen(): React.JSX.Element {
+  const styles = getStyles();
   const navigation = useNavigation<Nav>();
   const { register } = useAuth();
 
@@ -230,7 +230,7 @@ export function RegisterScreen(): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -349,4 +349,4 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.primary,
   },
-});
+}));

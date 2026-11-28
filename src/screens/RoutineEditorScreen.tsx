@@ -3,7 +3,6 @@ import {
   Alert,
   Pressable,
   ScrollView,
-  StyleSheet,
   Switch,
   Text,
   TextInput,
@@ -20,7 +19,7 @@ import {
   routineRepository,
   type SaveRoutineDayInput,
 } from '../repositories';
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import {
   MUSCLE_GROUPS,
   SPLIT_TYPES,
@@ -54,6 +53,7 @@ interface DraftDay {
 }
 
 export function RoutineEditorScreen(): React.JSX.Element {
+  const styles = getStyles();
   const route = useRoute<Route>();
   const navigation = useNavigation<Nav>();
   const { bumpDataVersion } = useAppContext();
@@ -511,7 +511,7 @@ export function RoutineEditorScreen(): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -680,4 +680,4 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 2,
   },
-});
+}));

@@ -4,7 +4,6 @@ import {
   Alert,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -16,7 +15,7 @@ import { Button, Card, PeriodComparisonCard } from '../components';
 import { useAppContext, useAuth } from '../context';
 import { getDatabase, runRealisticSeed } from '../database';
 import { analyticsRepository, exportRepository } from '../repositories';
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import type { PeriodComparisonReport, ReportPeriod } from '../types';
 import {
   hapticSuccess,
@@ -27,6 +26,7 @@ import {
 } from '../utils';
 
 export function ReportsExportScreen(): React.JSX.Element {
+  const styles = getStyles();
   const { bumpDataVersion } = useAppContext();
   const { user } = useAuth();
 
@@ -300,7 +300,7 @@ export function ReportsExportScreen(): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -341,4 +341,4 @@ const styles = StyleSheet.create({
     ...typography.caption,
     lineHeight: 19,
   },
-});
+}));

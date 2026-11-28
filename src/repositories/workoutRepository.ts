@@ -736,6 +736,13 @@ export const workoutRepository = {
     let rpeCount = 0;
     const musclesSet = new Set<MuscleGroup>();
     const records: PRBadge[] = [];
+    const exerciseSummaries: Array<{
+      exerciseName: string;
+      muscleGroup: MuscleGroup;
+      completedSets: number;
+      bestSetLabel: string;
+      totalVolume: number;
+    }> = [];
 
     for (const exItem of full.exercises) {
       const completedWorking = exItem.sets.filter(
@@ -743,6 +750,28 @@ export const workoutRepository = {
       );
       if (completedWorking.length > 0) {
         musclesSet.add(exItem.exercise.muscleGroup);
+        let topSet = completedWorking[0]!;
+        let exVol = 0;
+        for (const ws of completedWorking) {
+          exVol += ws.volume;
+          if (
+            ws.effectiveWeight > topSet.effectiveWeight ||
+            (ws.effectiveWeight === topSet.effectiveWeight && ws.reps > topSet.reps)
+          ) {
+            topSet = ws;
+          }
+        }
+        const weightLabel =
+          topSet.weight > 0
+            ? `${topSet.weight}kg${topSet.weightMode === 'per_side' ? '/lado' : ''} × ${topSet.reps}`
+            : `${topSet.reps} reps`;
+        exerciseSummaries.push({
+          exerciseName: exItem.exercise.name,
+          muscleGroup: exItem.exercise.muscleGroup,
+          completedSets: completedWorking.length,
+          bestSetLabel: weightLabel,
+          totalVolume: round2(exVol),
+        });
       }
 
       let bestWeightInSession = 0;
@@ -884,6 +913,8 @@ export const workoutRepository = {
       musclesTrained: Array.from(musclesSet),
       records,
       previousSessionTonnage,
+      exercises: exerciseSummaries,
+      completedAt: finishedAt,
     };
   },
 

@@ -1,6 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '../../theme';
+import { Pressable, Text, View } from 'react-native';
+import { colors, spacing, typography, createThemedStyles } from '../../theme';
 
 interface SectionHeaderProps {
   title: string;
@@ -15,6 +15,7 @@ export function SectionHeader({
   actionLabel,
   onAction,
 }: SectionHeaderProps): React.JSX.Element {
+  const styles = getStyles();
   return (
     <View style={styles.row}>
       <View style={styles.left}>
@@ -30,7 +31,7 @@ export function SectionHeader({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -53,4 +54,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.primary,
   },
-});
+}));

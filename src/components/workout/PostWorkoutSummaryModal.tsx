@@ -1,7 +1,7 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radii, spacing, typography } from '../../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../../theme';
 import type { PostWorkoutSummary } from '../../types';
 import {
   computePercentDelta,
@@ -9,6 +9,8 @@ import {
   formatTonnage,
 } from '../../utils';
 import { Badge, Button, ModalSheet } from '../common';
+import { StoryShareModal } from '../share/StoryShareModal';
+import { useAuth } from '../../context';
 
 interface PostWorkoutSummaryModalProps {
   summary: PostWorkoutSummary | null;
@@ -19,7 +21,10 @@ export function PostWorkoutSummaryModal({
   summary,
   onClose,
 }: PostWorkoutSummaryModalProps): React.JSX.Element {
+  const styles = getStyles();
   const trophyScale = useRef(new Animated.Value(0.4)).current;
+  const { user } = useAuth();
+  const [showStoryModal, setShowStoryModal] = useState(false);
 
   useEffect(() => {
     if (!summary) return;
@@ -132,17 +137,37 @@ export function PostWorkoutSummaryModal({
         )}
       </View>
 
-      <Button
-        title="Voltar ao Painel"
-        size="lg"
-        fullWidth
-        onPress={onClose}
+      <View style={styles.footerBtns}>
+        <Button
+          title="Postar nos Stories"
+          size="lg"
+          fullWidth
+          onPress={() => setShowStoryModal(true)}
+          icon={<Ionicons name="logo-instagram" size={20} color={colors.textInverse} />}
+        />
+        <Button
+          title="Voltar ao Painel"
+          variant="ghost"
+          size="md"
+          fullWidth
+          onPress={onClose}
+        />
+      </View>
+
+      <StoryShareModal
+        visible={showStoryModal}
+        payload={{
+          kind: 'workout',
+          summary,
+          athleteName: user?.name,
+        }}
+        onClose={() => setShowStoryModal(false)}
       />
     </ModalSheet>
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   heroBanner: {
     alignItems: 'center',
     backgroundColor: colors.surfaceElevated,
@@ -258,4 +283,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textMuted,
   },
-});
+  footerBtns: {
+    gap: spacing.sm,
+  },
+}));

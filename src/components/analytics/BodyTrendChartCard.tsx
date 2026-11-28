@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
-import { Dimensions, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, ScrollView, Text, View } from 'react-native';
 import { LineChart } from 'react-native-gifted-charts';
-import { colors, spacing, typography } from '../../theme';
+import { colors, spacing, typography, createThemedStyles } from '../../theme';
 import type { BodyMeasurement, BodyMetricKey } from '../../types';
 import { formatDayMonthNumeric, round2 } from '../../utils';
 import { Badge, Card, Chip } from '../common';
@@ -26,6 +26,7 @@ export function BodyTrendChartCard({
   selectedMetric,
   onSelectMetric,
 }: BodyTrendChartCardProps): React.JSX.Element {
+  const styles = getStyles();
   const metricInfo =
     BODY_METRICS.find((m) => m.key === selectedMetric) ?? BODY_METRICS[0]!;
 
@@ -146,7 +147,7 @@ export function BodyTrendChartCard({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -177,4 +178,4 @@ const styles = StyleSheet.create({
   emptyText: {
     ...typography.caption,
   },
-});
+}));

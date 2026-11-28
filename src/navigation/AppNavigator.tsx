@@ -1,10 +1,10 @@
 import React from 'react';
-import { DarkTheme, NavigationContainer } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAuth } from '../context';
+import { useAuth, useTheme } from '../context';
 import {
   AccountScreen,
   ActiveWorkoutScreen,
@@ -30,18 +30,21 @@ const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-const APP_THEME = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    primary: colors.primary,
-    background: colors.background,
-    card: colors.surface,
-    text: colors.textPrimary,
-    border: colors.border,
-    notification: colors.primary,
-  },
-};
+function getNavigationTheme(isDark: boolean) {
+  const base = isDark ? DarkTheme : DefaultTheme;
+  return {
+    ...base,
+    colors: {
+      ...base.colors,
+      primary: colors.primary,
+      background: colors.background,
+      card: colors.surface,
+      text: colors.textPrimary,
+      border: colors.border,
+      notification: colors.primary,
+    },
+  };
+}
 
 function AuthNavigator(): React.JSX.Element {
   return (
@@ -67,7 +70,7 @@ function MainTabs(): React.JSX.Element {
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: '#131316',
+          backgroundColor: colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: 1,
           height: 60 + bottomPad,
@@ -176,8 +179,9 @@ function AuthenticatedNavigator(): React.JSX.Element {
 
 export function AppNavigator(): React.JSX.Element {
   const { user } = useAuth();
+  const { isDark } = useTheme();
   return (
-    <NavigationContainer theme={APP_THEME}>
+    <NavigationContainer theme={getNavigationTheme(isDark)}>
       {user ? <AuthenticatedNavigator /> : <AuthNavigator />}
     </NavigationContainer>
   );

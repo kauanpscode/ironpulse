@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { exerciseRepository } from '../../repositories';
-import { colors, radii, spacing } from '../../theme';
+import { colors, radii, spacing, createThemedStyles } from '../../theme';
 import type { Exercise, MuscleGroup } from '../../types';
 import { Badge, ModalSheet } from '../common';
 
@@ -23,6 +23,7 @@ export function SubstituteExerciseModal({
   onSelect,
   onClose,
 }: SubstituteExerciseModalProps): React.JSX.Element {
+  const styles = getStyles();
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [search, setSearch] = useState('');
 
@@ -108,7 +109,7 @@ export function SubstituteExerciseModal({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   searchInput: {
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
@@ -155,4 +156,4 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 6,
   },
-});
+}));

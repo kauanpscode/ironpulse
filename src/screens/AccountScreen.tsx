@@ -4,7 +4,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -13,9 +12,9 @@ import * as Updates from 'expo-updates';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Badge, Button, Card, Chip } from '../components';
-import { useAuth } from '../context';
+import { useAuth, useTheme } from '../context';
 import { analyticsRepository, routineRepository } from '../repositories';
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import { TRAINING_GOALS, type TrainingGoal } from '../types';
 import { formatShortDate } from '../utils';
 
@@ -27,7 +26,9 @@ function getInitials(name: string): string {
 }
 
 export function AccountScreen(): React.JSX.Element {
+  const styles = getStyles();
   const { user, updateProfile, changePassword, logout } = useAuth();
+  const { themeMode, setThemeMode } = useTheme();
 
   const [name, setName] = useState(user?.name ?? '');
   const [goal, setGoal] = useState<TrainingGoal>(user?.goal ?? 'Hipertrofia');
@@ -211,6 +212,22 @@ export function AccountScreen(): React.JSX.Element {
         </Card>
 
         <Card style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Aparência</Text>
+          <View style={styles.themeRow}>
+            <Chip
+              label="Modo Escuro"
+              selected={themeMode === 'dark'}
+              onPress={() => void setThemeMode('dark')}
+            />
+            <Chip
+              label="Modo Claro"
+              selected={themeMode === 'light'}
+              onPress={() => void setThemeMode('light')}
+            />
+          </View>
+        </Card>
+
+        <Card style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Editar Perfil</Text>
 
           <View style={styles.field}>
@@ -334,7 +351,7 @@ export function AccountScreen(): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -459,4 +476,8 @@ const styles = StyleSheet.create({
     fontSize: 10,
     marginTop: 2,
   },
-});
+  themeRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+}));

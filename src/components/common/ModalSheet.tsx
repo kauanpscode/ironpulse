@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radii, spacing, typography } from '../../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../../theme';
 
 interface ModalSheetProps {
   visible: boolean;
@@ -27,6 +27,7 @@ export function ModalSheet({
   onClose,
   children,
 }: ModalSheetProps): React.JSX.Element {
+  const styles = getStyles();
   return (
     <Modal
       visible={visible}
@@ -64,7 +65,7 @@ export function ModalSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -126,4 +127,4 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
     paddingBottom: spacing.xxl,
   },
-});
+}));

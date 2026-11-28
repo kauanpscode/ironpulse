@@ -94,6 +94,14 @@ export interface PRBadge {
   unit: string;
 }
 
+export interface PostWorkoutExerciseSummary {
+  exerciseName: string;
+  muscleGroup: MuscleGroup;
+  completedSets: number;
+  bestSetLabel: string;
+  totalVolume: number;
+}
+
 export interface PostWorkoutSummary {
   sessionId: string;
   title: string;
@@ -105,6 +113,8 @@ export interface PostWorkoutSummary {
   musclesTrained: MuscleGroup[];
   records: PRBadge[];
   previousSessionTonnage: number | null;
+  exercises?: PostWorkoutExerciseSummary[];
+  completedAt?: string;
 }
 
 export type ReportPeriod = 'weekly' | 'monthly';

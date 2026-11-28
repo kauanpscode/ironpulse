@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -25,7 +24,7 @@ import {
   analyticsRepository,
   type TrackedExerciseListItem,
 } from '../repositories';
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import {
   MUSCLE_GROUPS,
   type MuscleGroup,
@@ -37,6 +36,7 @@ import {
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function AnalyticsScreen(): React.JSX.Element {
+  const styles = getStyles();
   const navigation = useNavigation<Nav>();
   const { dataVersion } = useAppContext();
 
@@ -273,7 +273,7 @@ export function AnalyticsScreen(): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -443,4 +443,4 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 6,
   },
-});
+}));

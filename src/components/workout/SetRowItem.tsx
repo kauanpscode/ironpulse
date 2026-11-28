@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radii, SET_TYPE_META, spacing } from '../../theme';
+import { colors, radii, SET_TYPE_META, spacing, createThemedStyles } from '../../theme';
 import type { GhostSetReference, SetType, WeightMode, WorkoutSet } from '../../types';
 import { hapticLight } from '../../utils';
 
@@ -30,6 +30,7 @@ export function SetRowItem({
   onUpdate,
   onDelete,
 }: SetRowItemProps): React.JSX.Element {
+  const styles = getStyles();
   const [weightText, setWeightText] = useState(
     setItem.weight > 0 ? String(setItem.weight) : ''
   );
@@ -231,7 +232,7 @@ export function SetRowItem({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   wrapper: {
     backgroundColor: colors.surfaceElevated,
     borderRadius: radii.md,
@@ -379,4 +380,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

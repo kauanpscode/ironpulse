@@ -4,7 +4,6 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -23,9 +22,9 @@ import {
   SectionHeader,
   WeeklyMuscleVolumeCard,
 } from '../components';
-import { useActiveWorkout, useAppContext, useAuth } from '../context';
+import { useActiveWorkout, useAppContext, useAuth, useTheme } from '../context';
 import { analyticsRepository, workoutRepository } from '../repositories';
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import type {
   HeatmapDay,
   NextWorkoutRecommendation,
@@ -52,9 +51,11 @@ const EMPTY_STREAK: StreakSummary = {
 };
 
 export function HomeScreen(): React.JSX.Element {
+  const styles = getStyles();
   const navigation = useNavigation<Nav>();
   const { dataVersion } = useAppContext();
   const { user } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const { activeWorkout, elapsedSeconds, startFromRoutineDay, startEmptyWorkout } =
     useActiveWorkout();
 
@@ -155,6 +156,17 @@ export function HomeScreen(): React.JSX.Element {
               </Text>
             </View>
             <View style={styles.headerActions}>
+              <Pressable
+                onPress={() => void toggleTheme()}
+                style={styles.headerBtn}
+                accessibilityLabel="Alternar modo claro e escuro"
+              >
+                <Ionicons
+                  name={isDark ? 'sunny-outline' : 'moon-outline'}
+                  size={20}
+                  color={colors.textPrimary}
+                />
+              </Pressable>
               <Pressable
                 onPress={() => navigation.navigate('ReportsExport')}
                 style={styles.headerBtn}
@@ -284,7 +296,7 @@ export function HomeScreen(): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -434,4 +446,4 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontVariant: ['tabular-nums'],
   },
-});
+}));

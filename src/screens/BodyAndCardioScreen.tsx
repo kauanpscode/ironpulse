@@ -3,7 +3,6 @@ import {
   Alert,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -27,7 +26,7 @@ import {
   bodyRepository,
   cardioRepository,
 } from '../repositories';
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import {
   CARDIO_INTENSITIES,
   CARDIO_MODALITIES,
@@ -50,6 +49,7 @@ import {
 type ActiveTab = 'body' | 'cardio';
 
 export function BodyAndCardioScreen(): React.JSX.Element {
+  const styles = getStyles();
   const { dataVersion, bumpDataVersion } = useAppContext();
 
   const [tab, setTab] = useState<ActiveTab>('body');
@@ -656,7 +656,7 @@ export function BodyAndCardioScreen(): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -870,4 +870,4 @@ const styles = StyleSheet.create({
   modalBtn: {
     marginTop: spacing.xl,
   },
-});
+}));

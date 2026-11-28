@@ -1,6 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '../../theme';
+import { Text, View } from 'react-native';
+import { colors, spacing, typography, createThemedStyles } from '../../theme';
 import type { WeeklyMuscleVolume } from '../../types';
 import { AnimatedProgressBar, Badge, Card } from '../common';
 
@@ -11,6 +11,7 @@ interface WeeklyMuscleVolumeCardProps {
 export function WeeklyMuscleVolumeCard({
   volumes,
 }: WeeklyMuscleVolumeCardProps): React.JSX.Element {
+  const styles = getStyles();
   const totalSets = volumes.reduce((acc, item) => acc + item.validSets, 0);
   const optimalCount = volumes.filter((v) => v.status === 'optimal').length;
 
@@ -94,7 +95,7 @@ export function WeeklyMuscleVolumeCard({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -164,4 +165,4 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontWeight: '600',
   },
-});
+}));

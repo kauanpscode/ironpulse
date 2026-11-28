@@ -1,7 +1,7 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radii, spacing, typography } from '../../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../../theme';
 import type { PeriodComparisonReport, ReportPeriod } from '../../types';
 import { formatTonnage, hapticLight } from '../../utils';
 import { Badge, Card } from '../common';
@@ -17,6 +17,7 @@ export function PeriodComparisonCard({
   period,
   onChangePeriod,
 }: PeriodComparisonCardProps): React.JSX.Element {
+  const styles = getStyles();
   const deltaTone =
     report.tonnageDeltaPct === null
       ? 'neutral'
@@ -127,7 +128,7 @@ export function PeriodComparisonCard({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -256,4 +257,4 @@ const styles = StyleSheet.create({
     color: colors.warning,
     fontVariant: ['tabular-nums'],
   },
-});
+}));

@@ -3,7 +3,6 @@ import {
   Alert,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -26,7 +25,7 @@ import {
 } from '../components';
 import { useActiveWorkout } from '../context';
 import { exerciseRepository } from '../repositories';
-import { colors, radii, spacing } from '../theme';
+import { colors, radii, spacing, createThemedStyles } from '../theme';
 import {
   MUSCLE_GROUPS,
   type ActiveSessionExercise,
@@ -40,6 +39,7 @@ import { formatDurationClock, formatTonnage, isWorkingSet } from '../utils';
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function ActiveWorkoutScreen(): React.JSX.Element {
+  const styles = getStyles();
   const navigation = useNavigation<Nav>();
   const {
     activeWorkout,
@@ -412,7 +412,7 @@ export function ActiveWorkoutScreen(): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -471,7 +471,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.xs,
-    backgroundColor: '#131317',
+    backgroundColor: colors.surfaceElevated,
     borderBottomWidth: 1,
     borderColor: colors.border,
   },
@@ -553,4 +553,4 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 2,
   },
-});
+}));

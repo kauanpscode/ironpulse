@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -8,14 +8,18 @@ import {
   ActiveWorkoutProvider,
   AppProvider,
   AuthProvider,
+  ThemeProvider,
   useAppContext,
   useAuth,
+  useTheme,
 } from './src/context';
 import { AppNavigator } from './src/navigation/AppNavigator';
-import { colors, spacing, typography } from './src/theme';
+import { colors, createThemedStyles, spacing, typography } from './src/theme';
 
 function AuthGate(): React.JSX.Element {
+  const styles = getStyles();
   const { isAuthLoading } = useAuth();
+  const { themeMode } = useTheme();
 
   if (isAuthLoading) {
     return (
@@ -33,17 +37,20 @@ function AuthGate(): React.JSX.Element {
 
   return (
     <ActiveWorkoutProvider>
-      <AppNavigator />
+      <AppNavigator key={themeMode} />
     </ActiveWorkoutProvider>
   );
 }
 
 function RootContent(): React.JSX.Element {
+  const styles = getStyles();
   const { isReady, initError } = useAppContext();
+  const { isDark } = useTheme();
 
   if (initError) {
     return (
       <View style={styles.center}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <Text style={styles.errorTitle}>Erro ao iniciar banco local</Text>
         <Text style={styles.errorSub}>{initError}</Text>
       </View>
@@ -53,6 +60,7 @@ function RootContent(): React.JSX.Element {
   if (!isReady) {
     return (
       <View style={styles.center}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <Image
           source={require('./assets/icon.png')}
           style={styles.bootIcon}
@@ -73,12 +81,14 @@ function RootContent(): React.JSX.Element {
 
   return (
     <AuthProvider>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <AuthGate />
     </AuthProvider>
   );
 }
 
 export default function App(): React.JSX.Element {
+  const styles = getStyles();
   const [fontsLoaded] = useFonts({
     ...Ionicons.font,
     Ionicons: require('@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf'),
@@ -95,14 +105,15 @@ export default function App(): React.JSX.Element {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <StatusBar style="light" />
-        <RootContent />
+        <ThemeProvider>
+          <RootContent />
+        </ThemeProvider>
       </AppProvider>
     </SafeAreaProvider>
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   center: {
     flex: 1,
     backgroundColor: colors.background,
@@ -138,4 +149,4 @@ const styles = StyleSheet.create({
     ...typography.caption,
     textAlign: 'center',
   },
-});
+}));

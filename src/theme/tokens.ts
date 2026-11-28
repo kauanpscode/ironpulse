@@ -1,6 +1,50 @@
-import type { TextStyle } from 'react-native';
+import {
+  StyleSheet,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 
-export const colors = {
+type NamedStyles<T> = { [P in keyof T]: ViewStyle | TextStyle | ImageStyle };
+
+export type ThemeMode = 'dark' | 'light';
+
+export interface ThemeColors {
+  background: string;
+  surface: string;
+  surfaceElevated: string;
+  surfacePressed: string;
+  border: string;
+  borderSubtle: string;
+  primary: string;
+  primaryDark: string;
+  primaryMuted: string;
+  secondary: string;
+  secondaryDark: string;
+  secondaryMuted: string;
+  success: string;
+  successMuted: string;
+  warning: string;
+  warningMuted: string;
+  danger: string;
+  dangerMuted: string;
+  info: string;
+  infoMuted: string;
+  purple: string;
+  purpleMuted: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  textInverse: string;
+  heatmap0: string;
+  heatmap1: string;
+  heatmap2: string;
+  heatmap3: string;
+  heatmap4: string;
+  cardioDot: string;
+}
+
+export const darkColors: ThemeColors = {
   // Core surfaces (Dark Mode Native)
   background: '#0D0D0F',
   surface: '#18181B',
@@ -42,7 +86,55 @@ export const colors = {
   heatmap3: 'rgba(249, 115, 22, 0.78)',
   heatmap4: '#F97316',
   cardioDot: '#38BDF8',
-} as const;
+};
+
+export const lightColors: ThemeColors = {
+  // Core surfaces (Light Mode Clean)
+  background: '#F4F4F7',
+  surface: '#FFFFFF',
+  surfaceElevated: '#F1F2F6',
+  surfacePressed: '#E4E6EE',
+  border: '#E2E4EC',
+  borderSubtle: '#ECEEF4',
+
+  // Brand accents
+  primary: '#EA580C',
+  primaryDark: '#C2410C',
+  primaryMuted: 'rgba(234, 88, 12, 0.12)',
+  secondary: '#65A30D',
+  secondaryDark: '#4D7C0F',
+  secondaryMuted: 'rgba(101, 163, 13, 0.14)',
+
+  // Semantic colors
+  success: '#16A34A',
+  successMuted: 'rgba(22, 163, 74, 0.13)',
+  warning: '#D97706',
+  warningMuted: 'rgba(217, 119, 6, 0.13)',
+  danger: '#DC2626',
+  dangerMuted: 'rgba(220, 38, 38, 0.12)',
+  info: '#0284C7',
+  infoMuted: 'rgba(2, 132, 199, 0.12)',
+  purple: '#7C3AED',
+  purpleMuted: 'rgba(124, 58, 237, 0.12)',
+
+  // Text
+  textPrimary: '#111318',
+  textSecondary: '#4B5563',
+  textMuted: '#6B7280',
+  textInverse: '#FFFFFF',
+
+  // Heatmap levels
+  heatmap0: '#E5E7EB',
+  heatmap1: 'rgba(234, 88, 12, 0.25)',
+  heatmap2: 'rgba(234, 88, 12, 0.48)',
+  heatmap3: 'rgba(234, 88, 12, 0.74)',
+  heatmap4: '#EA580C',
+  cardioDot: '#0284C7',
+};
+
+let currentThemeMode: ThemeMode = 'dark';
+
+export const colors: ThemeColors = { ...darkColors };
 
 export const spacing = {
   xs: 4,
@@ -127,7 +219,10 @@ export const typography: Record<
   },
 };
 
-export const SET_TYPE_META = {
+export const SET_TYPE_META: Record<
+  'W' | 'N' | 'D' | 'F',
+  { label: string; short: string; color: string; bg: string }
+> = {
   W: {
     label: 'Aquecimento',
     short: 'W',
@@ -152,4 +247,48 @@ export const SET_TYPE_META = {
     color: colors.danger,
     bg: colors.dangerMuted,
   },
-} as const;
+};
+
+export function getThemeMode(): ThemeMode {
+  return currentThemeMode;
+}
+
+export function applyThemePalette(mode: ThemeMode): void {
+  currentThemeMode = mode;
+  const source = mode === 'light' ? lightColors : darkColors;
+  Object.assign(colors, source);
+
+  typography.hero = { ...typography.hero, color: colors.textPrimary };
+  typography.title = { ...typography.title, color: colors.textPrimary };
+  typography.subtitle = { ...typography.subtitle, color: colors.textPrimary };
+  typography.body = { ...typography.body, color: colors.textPrimary };
+  typography.bodyBold = { ...typography.bodyBold, color: colors.textPrimary };
+  typography.caption = { ...typography.caption, color: colors.textSecondary };
+  typography.micro = { ...typography.micro, color: colors.textMuted };
+  typography.metricLarge = { ...typography.metricLarge, color: colors.textPrimary };
+  typography.metricMedium = { ...typography.metricMedium, color: colors.textPrimary };
+
+  SET_TYPE_META.W.color = colors.info;
+  SET_TYPE_META.W.bg = colors.infoMuted;
+  SET_TYPE_META.N.color = colors.primary;
+  SET_TYPE_META.N.bg = colors.primaryMuted;
+  SET_TYPE_META.D.color = colors.purple;
+  SET_TYPE_META.D.bg = colors.purpleMuted;
+  SET_TYPE_META.F.color = colors.danger;
+  SET_TYPE_META.F.bg = colors.dangerMuted;
+}
+
+export function createThemedStyles<T extends NamedStyles<T>>(
+  factory: () => T
+): () => T {
+  let cachedDark: T | null = null;
+  let cachedLight: T | null = null;
+  return () => {
+    if (currentThemeMode === 'light') {
+      if (!cachedLight) cachedLight = StyleSheet.create(factory());
+      return cachedLight;
+    }
+    if (!cachedDark) cachedDark = StyleSheet.create(factory());
+    return cachedDark;
+  };
+}

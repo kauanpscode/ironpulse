@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { colors } from '../../theme';
+import { Animated, Easing, View } from 'react-native';
+import { colors, createThemedStyles } from '../../theme';
 
 interface PulseDotProps {
   color?: string;
@@ -11,6 +11,7 @@ export function PulseDot({
   color = colors.secondary,
   size = 9,
 }: PulseDotProps): React.JSX.Element {
+  const styles = getStyles();
   const scale = useRef(new Animated.Value(1)).current;
   const ringOpacity = useRef(new Animated.Value(0.65)).current;
 
@@ -76,7 +77,7 @@ export function PulseDot({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   wrap: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -84,4 +85,4 @@ const styles = StyleSheet.create({
   ring: {
     position: 'absolute',
   },
-});
+}));

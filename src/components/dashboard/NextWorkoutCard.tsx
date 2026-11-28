@@ -1,8 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radii, spacing, typography } from '../../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../../theme';
 import type { NextWorkoutRecommendation } from '../../types';
 import { Badge, Button } from '../common';
 
@@ -21,6 +21,7 @@ export function NextWorkoutCard({
   onResumeWorkout,
   onStartEmpty,
 }: NextWorkoutCardProps): React.JSX.Element {
+  const styles = getStyles();
   if (!recommendation) {
     return (
       <LinearGradient
@@ -120,7 +121,7 @@ export function NextWorkoutCard({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   heroCard: {
     borderRadius: radii.xl,
     borderWidth: 1,
@@ -243,4 +244,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textSecondary,
   },
-});
+}));

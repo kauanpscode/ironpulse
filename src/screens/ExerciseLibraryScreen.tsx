@@ -4,7 +4,6 @@ import {
   FlatList,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -16,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Badge, Button, Card, Chip, EmptyState, ModalSheet } from '../components';
 import { useAppContext } from '../context';
 import { exerciseRepository } from '../repositories';
-import { colors, radii, spacing } from '../theme';
+import { colors, radii, spacing, createThemedStyles } from '../theme';
 import {
   EQUIPMENT_TYPES,
   MUSCLE_GROUPS,
@@ -31,6 +30,7 @@ import { hapticSuccess } from '../utils';
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function ExerciseLibraryScreen(): React.JSX.Element {
+  const styles = getStyles();
   const navigation = useNavigation<Nav>();
   const { bumpDataVersion } = useAppContext();
 
@@ -301,7 +301,7 @@ export function ExerciseLibraryScreen(): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -412,4 +412,4 @@ const styles = StyleSheet.create({
   modalActions: {
     marginTop: spacing.xl,
   },
-});
+}));

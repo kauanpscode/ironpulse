@@ -3,14 +3,13 @@ import {
   ActivityIndicator,
   Animated,
   Pressable,
-  StyleSheet,
   Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, radii, spacing } from '../../theme';
+import { colors, radii, spacing, createThemedStyles } from '../../theme';
 import { hapticLight } from '../../utils';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
@@ -44,6 +43,7 @@ export function Button({
   style,
   fullWidth = false,
 }: ButtonProps): React.JSX.Element {
+  const styles = getStyles();
   const scale = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = (): void => {
@@ -144,7 +144,7 @@ export function Button({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   pressable: {
     borderRadius: radii.md,
     overflow: 'hidden',
@@ -240,4 +240,4 @@ const styles = StyleSheet.create({
   labelVariant_danger: {
     color: colors.danger,
   },
-});
+}));

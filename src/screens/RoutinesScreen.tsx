@@ -3,7 +3,6 @@ import {
   Alert,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -11,22 +10,25 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Badge, Button, Card, EmptyState } from '../components';
-import { useActiveWorkout, useAppContext } from '../context';
+import { Badge, Button, Card, EmptyState, StoryShareModal, type StorySharePayload } from '../components';
+import { useActiveWorkout, useAppContext, useAuth } from '../context';
 import { routineRepository } from '../repositories';
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import type { RootStackParamList, RoutineWithDays } from '../types';
 import { hapticMedium } from '../utils';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function RoutinesScreen(): React.JSX.Element {
+  const styles = getStyles();
   const navigation = useNavigation<Nav>();
   const { dataVersion, bumpDataVersion } = useAppContext();
+  const { user } = useAuth();
   const { startFromRoutineDay, startEmptyWorkout } = useActiveWorkout();
 
   const [routines, setRoutines] = useState<RoutineWithDays[]>([]);
   const [expandedRoutineId, setExpandedRoutineId] = useState<string | null>(null);
+  const [sharePayload, setSharePayload] = useState<StorySharePayload | null>(null);
 
   const loadRoutines = useCallback(async () => {
     const list = await routineRepository.listWithDays();
@@ -201,6 +203,19 @@ export function RoutinesScreen(): React.JSX.Element {
                     icon={<Ionicons name="create-outline" size={15} color={colors.textPrimary} />}
                   />
                   <Button
+                    title="Stories"
+                    size="sm"
+                    variant="ghost"
+                    onPress={() =>
+                      setSharePayload({
+                        kind: 'routine',
+                        routine,
+                        athleteName: user?.name,
+                      })
+                    }
+                    icon={<Ionicons name="logo-instagram" size={15} color={colors.primary} />}
+                  />
+                  <Button
                     title="Excluir"
                     size="sm"
                     variant="outline"
@@ -219,12 +234,29 @@ export function RoutinesScreen(): React.JSX.Element {
                               {day.exercises.length} exercícios • ~{day.estimatedMinutes} min
                             </Text>
                           </View>
-                          <Button
-                            title="Iniciar"
-                            size="sm"
-                            onPress={() => void handleStartDay(day.id)}
-                            icon={<Ionicons name="play" size={13} color={colors.textInverse} />}
-                          />
+                          <View style={styles.dayBtns}>
+                            <Pressable
+                              onPress={() =>
+                                setSharePayload({
+                                  kind: 'routine_day',
+                                  routineName: routine.name,
+                                  splitType: routine.splitType,
+                                  day,
+                                  athleteName: user?.name,
+                                })
+                              }
+                              style={styles.shareDayBtn}
+                              accessibilityLabel="Compartilhar treino do dia nos Stories"
+                            >
+                              <Ionicons name="share-social-outline" size={17} color={colors.primary} />
+                            </Pressable>
+                            <Button
+                              title="Iniciar"
+                              size="sm"
+                              onPress={() => void handleStartDay(day.id)}
+                              icon={<Ionicons name="play" size={13} color={colors.textInverse} />}
+                            />
+                          </View>
                         </View>
 
                         <View style={styles.exList}>
@@ -257,11 +289,17 @@ export function RoutinesScreen(): React.JSX.Element {
           })
         )}
       </ScrollView>
+
+      <StoryShareModal
+        visible={sharePayload !== null}
+        payload={sharePayload}
+        onClose={() => setSharePayload(null)}
+      />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -418,4 +456,17 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textSecondary,
   },
-});
+  dayBtns: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  shareDayBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.sm,
+    backgroundColor: colors.primaryMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+}));

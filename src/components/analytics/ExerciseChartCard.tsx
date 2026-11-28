@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
-import { Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Pressable, Text, View } from 'react-native';
 import { LineChart } from 'react-native-gifted-charts';
-import { colors, radii, spacing, typography } from '../../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../../theme';
 import type { ExerciseChartMetric, ExerciseSessionStats } from '../../types';
 import { formatDayMonthNumeric, hapticLight } from '../../utils';
 import { Card } from '../common';
@@ -28,6 +28,7 @@ export function ExerciseChartCard({
   metric,
   onChangeMetric,
 }: ExerciseChartCardProps): React.JSX.Element {
+  const styles = getStyles();
   const activeOption =
     METRIC_OPTIONS.find((m) => m.key === metric) ?? METRIC_OPTIONS[0]!;
 
@@ -138,7 +139,7 @@ export function ExerciseChartCard({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -190,4 +191,4 @@ const styles = StyleSheet.create({
     ...typography.caption,
     textAlign: 'center',
   },
-});
+}));

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radii, spacing, typography } from '../../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../../theme';
 import type { HeatmapDay, StreakSummary } from '../../types';
 import { formatShortDate, formatTonnage, hapticLight } from '../../utils';
 import { Card } from '../common';
@@ -23,6 +23,7 @@ export function ConsistencyHeatmap({
   days,
   streak,
 }: ConsistencyHeatmapProps): React.JSX.Element {
+  const styles = getStyles();
   const [selectedDay, setSelectedDay] = useState<HeatmapDay | null>(null);
 
   const columns = useMemo(() => {
@@ -128,7 +129,7 @@ export function ConsistencyHeatmap({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -266,4 +267,4 @@ const styles = StyleSheet.create({
     borderRadius: 3.5,
     backgroundColor: colors.cardioDot,
   },
-});
+}));

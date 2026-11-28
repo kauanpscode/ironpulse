@@ -1,6 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radii, spacing } from '../../theme';
+import { Pressable, Text, View } from 'react-native';
+import { colors, radii, spacing, createThemedStyles } from '../../theme';
 import { formatDurationClock } from '../../utils';
 import type { RestTimerState } from '../../context';
 import { AnimatedProgressBar, PulseDot } from '../common';
@@ -16,6 +16,7 @@ export function RestTimerBar({
   onAdjust,
   onSkip,
 }: RestTimerBarProps): React.JSX.Element | null {
+  const styles = getStyles();
   if (!timer.isRunning) return null;
 
   const progress =
@@ -71,7 +72,7 @@ export function RestTimerBar({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   container: {
     backgroundColor: '#1B1918',
     borderTopWidth: 1,
@@ -143,4 +144,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.75,
   },
-});
+}));

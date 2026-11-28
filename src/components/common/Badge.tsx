@@ -1,6 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, radii, spacing } from '../../theme';
+import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { colors, radii, spacing, createThemedStyles } from '../../theme';
 
 export type BadgeTone = 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'purple' | 'neutral';
 
@@ -21,6 +21,7 @@ const TONE_MAP: Record<BadgeTone, { bg: string; fg: string }> = {
 };
 
 export function Badge({ label, tone = 'neutral', style }: BadgeProps): React.JSX.Element {
+  const styles = getStyles();
   const palette = TONE_MAP[tone];
   return (
     <View style={[styles.badge, { backgroundColor: palette.bg }, style]}>
@@ -31,7 +32,7 @@ export function Badge({ label, tone = 'neutral', style }: BadgeProps): React.JSX
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   badge: {
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,
@@ -43,4 +44,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.2,
   },
-});
+}));

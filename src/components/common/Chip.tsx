@@ -1,6 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
-import { colors, radii, spacing } from '../../theme';
+import { Pressable, Text } from 'react-native';
+import { colors, radii, spacing, createThemedStyles } from '../../theme';
 import { hapticLight } from '../../utils';
 
 interface ChipProps {
@@ -16,6 +16,7 @@ export function Chip({
   onPress,
   accentColor = colors.primary,
 }: ChipProps): React.JSX.Element {
+  const styles = getStyles();
   return (
     <Pressable
       onPress={() => {
@@ -37,7 +38,7 @@ export function Chip({
   );
 }
 
-const styles = StyleSheet.create({
+const getStyles = createThemedStyles(() => ({
   chip: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
@@ -56,4 +57,4 @@ const styles = StyleSheet.create({
     color: colors.textInverse,
     fontWeight: '700',
   },
-});
+}));

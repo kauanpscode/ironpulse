@@ -2,12 +2,14 @@ import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import * as Updates from 'expo-updates';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Badge, Button, Card, Chip } from '../components';
@@ -40,6 +42,50 @@ export function AccountScreen(): React.JSX.Element {
     type: 'ok' | 'err';
     text: string;
   } | null>(null);
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  const versionLabel = (() => {
+    const rv = Updates.runtimeVersion ?? '1.0.1';
+    if (Platform.OS === 'web') return `v${rv} • web`;
+    if (__DEV__) return `v${rv} • dev`;
+    if (Updates.updateId && !Updates.isEmbeddedLaunch) {
+      const shortId = Updates.updateId.slice(0, 8);
+      const created = Updates.createdAt
+        ? ` (${Updates.createdAt.toLocaleDateString('pt-BR', {
+            day: '2-digit',
+            month: '2-digit',
+          })} ${Updates.createdAt.toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+          })})`
+        : '';
+      return `v${rv} • OTA #${shortId}${created}`;
+    }
+    return `v${rv} • APK base`;
+  })();
+
+  const handleCheckUpdate = async (): Promise<void> => {
+    if (checkingUpdate || Platform.OS === 'web' || __DEV__ || !Updates.isEnabled) {
+      return;
+    }
+    setCheckingUpdate(true);
+    setUpdateCheckStatus('Verificando...');
+    try {
+      const check = await Updates.checkForUpdateAsync();
+      if (check.isAvailable) {
+        setUpdateCheckStatus('Baixando atualização...');
+        await Updates.fetchUpdateAsync();
+        await Updates.reloadAsync();
+      } else {
+        setUpdateCheckStatus('App já está atualizado');
+      }
+    } catch {
+      setUpdateCheckStatus('Sem conexão para verificar');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const [stats, setStats] = useState({
     totalWorkouts: 0,
@@ -273,6 +319,16 @@ export function AccountScreen(): React.JSX.Element {
           onPress={handleLogout}
           icon={<Ionicons name="log-out-outline" size={20} color={colors.danger} />}
         />
+
+        <Pressable
+          onPress={() => void handleCheckUpdate()}
+          style={styles.versionFooter}
+        >
+          <Text style={styles.versionText}>IronPulse {versionLabel}</Text>
+          {updateCheckStatus ? (
+            <Text style={styles.versionSub}>{updateCheckStatus}</Text>
+          ) : null}
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -387,5 +443,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: colors.danger,
+  },
+  versionFooter: {
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+    opacity: 0.55,
+  },
+  versionText: {
+    color: colors.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  versionSub: {
+    color: colors.textMuted,
+    fontSize: 10,
+    marginTop: 2,
   },
 });

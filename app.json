@@ -2,7 +2,7 @@
   "expo": {
     "name": "IronPulse",
     "slug": "ironpulse",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -19,10 +19,11 @@
     },
     "android": {
       "package": "com.ironpulse.hypertrophy",
-      "versionCode": 2,
+      "versionCode": 3,
       "edgeToEdgeEnabled": true,
       "permissions": [
-        "android.permission.VIBRATE"
+        "android.permission.VIBRATE",
+        "android.permission.POST_NOTIFICATIONS"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -37,7 +38,8 @@
       "expo-sqlite",
       "expo-sharing",
       "expo-status-bar",
-      "expo-font"
+      "expo-font",
+      "expo-notifications"
     ],
     "runtimeVersion": {
       "policy": "appVersion"

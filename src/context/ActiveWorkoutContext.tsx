@@ -10,9 +10,11 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { workoutRepository, type UpdateSetPatch } from '../repositories';
 import type { ActiveWorkoutFull, PostWorkoutSummary, SetType } from '../types';
 import {
+  cancelRestTimerNotification,
   hapticLight,
   hapticMedium,
   hapticSuccess,
+  scheduleRestTimerNotification,
   triggerRestTimerCompleteAlert,
 } from '../utils';
 import { useAppContext } from './AppProvider';
@@ -75,6 +77,7 @@ export function ActiveWorkoutProvider({
 
   const clearRestTimer = useCallback(() => {
     restEndTimeRef.current = null;
+    void cancelRestTimerNotification();
     setRestTimer(INITIAL_REST);
   }, []);
 
@@ -85,6 +88,7 @@ export function ActiveWorkoutProvider({
     const remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
     if (remaining <= 0) {
       restEndTimeRef.current = null;
+      void cancelRestTimerNotification();
       if (!restNotifiedRef.current) {
         restNotifiedRef.current = true;
         void triggerRestTimerCompleteAlert();
@@ -168,6 +172,7 @@ export function ActiveWorkoutProvider({
     const safe = Math.max(10, Math.round(seconds));
     restNotifiedRef.current = false;
     restEndTimeRef.current = Date.now() + safe * 1000;
+    void scheduleRestTimerNotification(safe, exerciseName);
     setRestTimer({
       isRunning: true,
       remainingSeconds: safe,
@@ -188,6 +193,7 @@ export function ActiveWorkoutProvider({
       const nextRemaining = Math.max(5, currentRemaining + deltaSeconds);
       const nextTotal = Math.max(prev.totalSeconds, nextRemaining);
       restEndTimeRef.current = now + nextRemaining * 1000;
+      void scheduleRestTimerNotification(nextRemaining, prev.exerciseName);
       return {
         ...prev,
         remainingSeconds: nextRemaining,

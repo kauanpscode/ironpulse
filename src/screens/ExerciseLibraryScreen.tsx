@@ -227,7 +227,7 @@ export function ExerciseLibraryScreen(): React.JSX.Element {
       <ModalSheet
         visible={showCreate}
         title="Novo Exercício Customizado"
-        subtitle="Salvo offline na sua biblioteca pessoal"
+        subtitle="Adicione à sua biblioteca pessoal"
         onClose={() => setShowCreate(false)}
       >
         <Text style={styles.fieldLabel}>Nome do Exercício</Text>

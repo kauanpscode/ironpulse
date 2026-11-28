@@ -90,7 +90,7 @@ export function LoginScreen(): React.JSX.Element {
             <Text style={styles.brand}>IRONPULSE</Text>
             <Text style={styles.headline}>Seus treinos, no seu ritmo</Text>
             <Text style={styles.subheadline}>
-              Acompanhe cargas, evolução e descansos diretamente na academia — 100% offline.
+              Acompanhe cargas, evolução e descansos diretamente na academia.
             </Text>
           </FadeInView>
 

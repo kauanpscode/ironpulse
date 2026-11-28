@@ -12,8 +12,7 @@ import { File } from 'expo-file-system';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, PeriodComparisonCard } from '../components';
-import { useAppContext, useAuth } from '../context';
-import { getDatabase, runRealisticSeed } from '../database';
+import { useAppContext } from '../context';
 import { analyticsRepository, exportRepository } from '../repositories';
 import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import type { PeriodComparisonReport, ReportPeriod } from '../types';
@@ -28,7 +27,6 @@ import {
 export function ReportsExportScreen(): React.JSX.Element {
   const styles = getStyles();
   const { bumpDataVersion } = useAppContext();
-  const { user } = useAuth();
 
   const [period, setPeriod] = useState<ReportPeriod>('monthly');
   const [report, setReport] = useState<PeriodComparisonReport | null>(null);
@@ -154,63 +152,6 @@ export function ReportsExportScreen(): React.JSX.Element {
     }
   };
 
-  const handleReseedDemo = (): void => {
-    if (!user) return;
-    const executeReseed = async (): Promise<void> => {
-      setBusyAction('seed');
-      try {
-        const db = await getDatabase();
-        await db.withTransactionAsync(async () => {
-          await db.runAsync(
-            `DELETE FROM workout_sets WHERE session_id IN (SELECT id FROM workout_sessions WHERE user_id = ?)`,
-            [user.id]
-          );
-          await db.runAsync(
-            `DELETE FROM workout_session_exercises WHERE session_id IN (SELECT id FROM workout_sessions WHERE user_id = ?)`,
-            [user.id]
-          );
-          await db.runAsync(`DELETE FROM workout_sessions WHERE user_id = ?`, [user.id]);
-          await db.runAsync(
-            `DELETE FROM routine_exercises WHERE routine_day_id IN (SELECT id FROM routine_days WHERE routine_id IN (SELECT id FROM routines WHERE user_id = ?))`,
-            [user.id]
-          );
-          await db.runAsync(
-            `DELETE FROM routine_days WHERE routine_id IN (SELECT id FROM routines WHERE user_id = ?)`,
-            [user.id]
-          );
-          await db.runAsync(`DELETE FROM routines WHERE user_id = ?`, [user.id]);
-          await db.runAsync(`DELETE FROM body_measurements WHERE user_id = ?`, [user.id]);
-          await db.runAsync(`DELETE FROM cardio_sessions WHERE user_id = ?`, [user.id]);
-        });
-        await runRealisticSeed(db, user.id);
-        void hapticSuccess();
-        bumpDataVersion();
-        await loadReport();
-        setStatusMessage('Dados de demonstração (4 semanas) carregados nesta conta.');
-      } finally {
-        setBusyAction(null);
-      }
-    };
-
-    if (Platform.OS === 'web') {
-      void executeReseed();
-      return;
-    }
-
-    Alert.alert(
-      'Recarregar dados demo (4 semanas)',
-      'Isso substituirá os treinos da conta atual pelo histórico realista de demonstração (4 semanas, platô e sinal de progressão). Continuar?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Recarregar',
-          style: 'destructive',
-          onPress: () => void executeReseed(),
-        },
-      ]
-    );
-  };
-
   if (loading) {
     return (
       <SafeAreaView style={styles.safe} edges={['bottom']}>
@@ -245,7 +186,7 @@ export function ReportsExportScreen(): React.JSX.Element {
         <Card style={styles.cardGap}>
           <Text style={styles.cardTitle}>Exportação de Dados</Text>
           <Text style={styles.cardSub}>
-            Exporte todo o histórico de treinos para planilhas (CSV) ou gere um backup completo offline em JSON (exercícios, fichas, treinos, corpo e cardio).
+            Exporte seu histórico de treinos para planilhas (CSV) ou salve um backup completo (exercícios, fichas, treinos, corpo e cardio).
           </Text>
 
           <Button
@@ -270,13 +211,13 @@ export function ReportsExportScreen(): React.JSX.Element {
         </Card>
 
         <Card style={styles.cardGap}>
-          <Text style={styles.cardTitle}>Backup & Restauração Local</Text>
+          <Text style={styles.cardTitle}>Restaurar Backup</Text>
           <Text style={styles.cardSub}>
-            Restaure um arquivo `.json` exportado anteriormente ou recarregue o dataset realista de 4 semanas para testes.
+            Restaure um arquivo de backup salvo anteriormente para recuperar todos os seus treinos e medidas.
           </Text>
 
           <Button
-            title="Restaurar Backup Local (.json)"
+            title="Restaurar Backup (.json)"
             variant="ghost"
             size="md"
             fullWidth
@@ -285,15 +226,6 @@ export function ReportsExportScreen(): React.JSX.Element {
             icon={<Ionicons name="cloud-upload-outline" size={18} color={colors.primary} />}
           />
 
-          <Button
-            title="Recarregar Dataset Demo (4 semanas)"
-            variant="outline"
-            size="md"
-            fullWidth
-            loading={busyAction === 'seed'}
-            onPress={handleReseedDemo}
-            icon={<Ionicons name="refresh-outline" size={18} color={colors.textPrimary} />}
-          />
         </Card>
       </ScrollView>
     </SafeAreaView>

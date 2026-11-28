@@ -187,7 +187,6 @@ export function AccountScreen(): React.JSX.Element {
           <Text style={styles.userEmail}>{user.email}</Text>
           <View style={styles.badgesRow}>
             <Badge label={user.goal} tone="primary" />
-            <Badge label="Offline-first • SQLite" tone="success" />
           </View>
           <Text style={styles.sinceText}>
             Membro desde {formatShortDate(user.createdAt)}

@@ -36,7 +36,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       } catch (err) {
         if (mounted) {
           setInitError(
-            err instanceof Error ? err.message : 'Erro ao inicializar banco SQLite.'
+            err instanceof Error ? err.message : 'Erro ao inicializar o aplicativo.'
           );
         }
       }

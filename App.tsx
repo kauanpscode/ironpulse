@@ -51,7 +51,7 @@ function RootContent(): React.JSX.Element {
     return (
       <View style={styles.center}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
-        <Text style={styles.errorTitle}>Erro ao iniciar banco local</Text>
+        <Text style={styles.errorTitle}>Erro ao iniciar o aplicativo</Text>
         <Text style={styles.errorSub}>{initError}</Text>
       </View>
     );
@@ -73,7 +73,7 @@ function RootContent(): React.JSX.Element {
           style={styles.spinner}
         />
         <Text style={styles.loadingText}>
-          Preparando seus treinos offline...
+          Preparando seus treinos...
         </Text>
       </View>
     );

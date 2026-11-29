@@ -11,19 +11,22 @@ interface ConsistencyHeatmapProps {
   streak: StreakSummary;
 }
 
-const LEVEL_COLORS: Record<0 | 1 | 2 | 3 | 4, string> = {
-  0: colors.heatmap0,
-  1: colors.heatmap1,
-  2: colors.heatmap2,
-  3: colors.heatmap3,
-  4: colors.heatmap4,
-};
+function getLevelColors(): Record<0 | 1 | 2 | 3 | 4, string> {
+  return {
+    0: colors.heatmap0,
+    1: colors.heatmap1,
+    2: colors.heatmap2,
+    3: colors.heatmap3,
+    4: colors.heatmap4,
+  };
+}
 
 export function ConsistencyHeatmap({
   days,
   streak,
 }: ConsistencyHeatmapProps): React.JSX.Element {
   const styles = getStyles();
+  const LEVEL_COLORS = getLevelColors();
   const [selectedDay, setSelectedDay] = useState<HeatmapDay | null>(null);
 
   const columns = useMemo(() => {

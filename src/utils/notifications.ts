@@ -7,6 +7,7 @@ const COMPLETE_NOTIF_ID = 'ironpulse-rest-complete-notif';
 const ONGOING_NOTIF_ID = 'ironpulse-rest-ongoing-notif';
 
 let initialized = false;
+let receivedSub: Notifications.EventSubscription | null = null;
 
 function formatClockTime(timestampMs: number): string {
   const d = new Date(timestampMs);
@@ -61,6 +62,14 @@ export async function ensureNotificationsReady(): Promise<boolean> {
         });
       }
 
+      if (!receivedSub) {
+        receivedSub = Notifications.addNotificationReceivedListener((notification) => {
+          if (notification.request.identifier === COMPLETE_NOTIF_ID) {
+            void dismissOngoingRestNotification();
+          }
+        });
+      }
+
       initialized = true;
     }
 
@@ -89,7 +98,7 @@ export async function showOngoingRestNotification(
     await Notifications.scheduleNotificationAsync({
       identifier: ONGOING_NOTIF_ID,
       content: {
-        title: `⏱ Descanso: ${formatCountdown(remainingSeconds)} (até ${formatClockTime(endTimeMs)})`,
+        title: `⏱ Descanso: ${formatCountdown(remainingSeconds)} • Fim às ${formatClockTime(endTimeMs)}`,
         body: exerciseName
           ? `${exerciseName} • Toque para voltar ao treino`
           : 'Toque para voltar ao treino',

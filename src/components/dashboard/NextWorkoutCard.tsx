@@ -2,7 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radii, spacing, typography, createThemedStyles } from '../../theme';
+import { colors, getThemeMode, radii, spacing, typography, createThemedStyles } from '../../theme';
 import type { NextWorkoutRecommendation } from '../../types';
 import { Badge, Button } from '../common';
 
@@ -25,7 +25,7 @@ export function NextWorkoutCard({
   if (!recommendation) {
     return (
       <LinearGradient
-        colors={['#251710', '#18181B']}
+        colors={getThemeMode() === 'light' ? ['#FFF7ED', '#FFFFFF'] : ['#251710', '#18181B']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.heroCard}
@@ -51,7 +51,7 @@ export function NextWorkoutCard({
 
   return (
     <LinearGradient
-      colors={['#291810', '#1B1615', '#18181B']}
+      colors={getThemeMode() === 'light' ? ['#FFF7ED', '#FFFBF7', '#FFFFFF'] : ['#291810', '#1B1615', '#18181B']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.heroCard}
@@ -143,7 +143,7 @@ const getStyles = createThemedStyles(() => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: colors.surfaceElevated,
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,
     borderRadius: radii.pill,
@@ -176,12 +176,12 @@ const getStyles = createThemedStyles(() => ({
     marginBottom: spacing.md,
   },
   muscleTag: {
-    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    backgroundColor: colors.surfaceElevated,
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,
     borderRadius: radii.xs,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: colors.border,
   },
   muscleTagText: {
     fontSize: 11,
@@ -189,13 +189,13 @@ const getStyles = createThemedStyles(() => ({
     color: colors.textPrimary,
   },
   previewBox: {
-    backgroundColor: 'rgba(13, 13, 15, 0.58)',
+    backgroundColor: colors.background,
     borderRadius: radii.md,
     padding: spacing.md,
     gap: 8,
     marginBottom: spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: colors.borderSubtle,
   },
   previewRow: {
     flexDirection: 'row',

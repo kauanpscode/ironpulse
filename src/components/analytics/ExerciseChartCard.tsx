@@ -12,16 +12,18 @@ interface ExerciseChartCardProps {
   onChangeMetric: (metric: ExerciseChartMetric) => void;
 }
 
-const METRIC_OPTIONS: Array<{
+function getMetricOptions(): Array<{
   key: ExerciseChartMetric;
   label: string;
   unit: string;
   color: string;
-}> = [
-  { key: 'estimated1rm', label: '1RM Est.', unit: 'kg', color: colors.primary },
-  { key: 'maxWeight', label: 'Carga Máx.', unit: 'kg', color: colors.secondary },
-  { key: 'totalVolume', label: 'Volume', unit: 'kg', color: colors.info },
-];
+}> {
+  return [
+    { key: 'estimated1rm', label: '1RM Est.', unit: 'kg', color: colors.primary },
+    { key: 'maxWeight', label: 'Carga Máx.', unit: 'kg', color: colors.secondary },
+    { key: 'totalVolume', label: 'Volume', unit: 'kg', color: colors.info },
+  ];
+}
 
 export function ExerciseChartCard({
   sessions,
@@ -29,6 +31,7 @@ export function ExerciseChartCard({
   onChangeMetric,
 }: ExerciseChartCardProps): React.JSX.Element {
   const styles = getStyles();
+  const METRIC_OPTIONS = getMetricOptions();
   const activeOption =
     METRIC_OPTIONS.find((m) => m.key === metric) ?? METRIC_OPTIONS[0]!;
 

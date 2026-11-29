@@ -65,7 +65,7 @@ export function LoginScreen(): React.JSX.Element {
   return (
     <SafeAreaView style={styles.safe}>
       <LinearGradient
-        colors={['rgba(249, 115, 22, 0.14)', 'rgba(13, 13, 15, 0)']}
+        colors={['rgba(249, 115, 22, 0.14)', 'transparent']}
         style={styles.ambientGlow}
         pointerEvents="none"
       />
@@ -329,7 +329,7 @@ const getStyles = createThemedStyles(() => ({
   },
   inputRowFocused: {
     borderColor: colors.primary,
-    backgroundColor: '#252120',
+    backgroundColor: colors.primaryMuted,
   },
   input: {
     flex: 1,

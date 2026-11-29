@@ -78,9 +78,11 @@ export function ActiveWorkoutProvider({
   const restNotifiedRef = useRef(false);
   const restEndTimeRef = useRef<number | null>(null);
   const restExerciseNameRef = useRef<string>('');
+  const lastNotifSyncSecRef = useRef<number | null>(null);
 
   const clearRestTimer = useCallback(() => {
     restEndTimeRef.current = null;
+    lastNotifSyncSecRef.current = null;
     void cancelRestTimerNotification();
     setRestTimer(INITIAL_REST);
   }, []);
@@ -92,6 +94,7 @@ export function ActiveWorkoutProvider({
     const remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
     if (remaining <= 0) {
       restEndTimeRef.current = null;
+      lastNotifSyncSecRef.current = null;
       void dismissOngoingRestNotification();
       if (!restNotifiedRef.current) {
         restNotifiedRef.current = true;
@@ -99,6 +102,15 @@ export function ActiveWorkoutProvider({
       }
       setRestTimer(INITIAL_REST);
       return;
+    }
+
+    // Keep the pinned ongoing notification fresh every 5s while JS is alive
+    if (
+      lastNotifSyncSecRef.current === null ||
+      Math.abs(lastNotifSyncSecRef.current - remaining) >= 5
+    ) {
+      lastNotifSyncSecRef.current = remaining;
+      void showOngoingRestNotification(remaining, endTime, restExerciseNameRef.current);
     }
 
     setRestTimer((prev) => {

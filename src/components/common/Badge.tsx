@@ -10,19 +10,21 @@ interface BadgeProps {
   style?: StyleProp<ViewStyle>;
 }
 
-const TONE_MAP: Record<BadgeTone, { bg: string; fg: string }> = {
-  primary: { bg: colors.primaryMuted, fg: colors.primary },
-  success: { bg: colors.successMuted, fg: colors.success },
-  warning: { bg: colors.warningMuted, fg: colors.warning },
-  danger: { bg: colors.dangerMuted, fg: colors.danger },
-  info: { bg: colors.infoMuted, fg: colors.info },
-  purple: { bg: colors.purpleMuted, fg: colors.purple },
-  neutral: { bg: colors.surfaceElevated, fg: colors.textSecondary },
-};
+function getTonePalette(tone: BadgeTone): { bg: string; fg: string } {
+  switch (tone) {
+    case 'primary': return { bg: colors.primaryMuted, fg: colors.primary };
+    case 'success': return { bg: colors.successMuted, fg: colors.success };
+    case 'warning': return { bg: colors.warningMuted, fg: colors.warning };
+    case 'danger': return { bg: colors.dangerMuted, fg: colors.danger };
+    case 'info': return { bg: colors.infoMuted, fg: colors.info };
+    case 'purple': return { bg: colors.purpleMuted, fg: colors.purple };
+    default: return { bg: colors.surfaceElevated, fg: colors.textSecondary };
+  }
+}
 
 export function Badge({ label, tone = 'neutral', style }: BadgeProps): React.JSX.Element {
   const styles = getStyles();
-  const palette = TONE_MAP[tone];
+  const palette = getTonePalette(tone);
   return (
     <View style={[styles.badge, { backgroundColor: palette.bg }, style]}>
       <Text style={[styles.text, { color: palette.fg }]} numberOfLines={1}>

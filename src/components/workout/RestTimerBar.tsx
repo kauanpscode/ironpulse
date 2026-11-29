@@ -74,7 +74,7 @@ export function RestTimerBar({
 
 const getStyles = createThemedStyles(() => ({
   container: {
-    backgroundColor: '#1B1918',
+    backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderColor: colors.primary,
     overflow: 'hidden',

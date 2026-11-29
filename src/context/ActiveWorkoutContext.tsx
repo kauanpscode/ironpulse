@@ -11,10 +11,13 @@ import { workoutRepository, type UpdateSetPatch } from '../repositories';
 import type { ActiveWorkoutFull, PostWorkoutSummary, SetType } from '../types';
 import {
   cancelRestTimerNotification,
+  dismissOngoingRestNotification,
+  ensureNotificationsReady,
   hapticLight,
   hapticMedium,
   hapticSuccess,
   scheduleRestTimerNotification,
+  showOngoingRestNotification,
   triggerRestTimerCompleteAlert,
 } from '../utils';
 import { useAppContext } from './AppProvider';
@@ -74,6 +77,7 @@ export function ActiveWorkoutProvider({
 
   const restNotifiedRef = useRef(false);
   const restEndTimeRef = useRef<number | null>(null);
+  const restExerciseNameRef = useRef<string>('');
 
   const clearRestTimer = useCallback(() => {
     restEndTimeRef.current = null;
@@ -88,7 +92,7 @@ export function ActiveWorkoutProvider({
     const remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
     if (remaining <= 0) {
       restEndTimeRef.current = null;
-      void cancelRestTimerNotification();
+      void dismissOngoingRestNotification();
       if (!restNotifiedRef.current) {
         restNotifiedRef.current = true;
         void triggerRestTimerCompleteAlert();
@@ -153,7 +157,14 @@ export function ActiveWorkoutProvider({
     return () => clearInterval(interval);
   }, [restTimer.isRunning, syncRestTimer]);
 
-  // Immediately re-sync both timers whenever the app returns from background / lock screen
+  // Request notification permission as soon as a workout becomes active
+  useEffect(() => {
+    if (activeWorkout) {
+      void ensureNotificationsReady();
+    }
+  }, [activeWorkout?.session.id]);
+
+  // Immediately re-sync both timers on foreground AND refresh pinned notification on background
   useEffect(() => {
     const handleAppStateChange = (nextState: AppStateStatus) => {
       if (nextState === 'active') {
@@ -162,6 +173,18 @@ export function ActiveWorkoutProvider({
           setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedMs) / 1000)));
         }
         syncRestTimer();
+      } else if (nextState === 'background' || nextState === 'inactive') {
+        const endTime = restEndTimeRef.current;
+        if (endTime !== null) {
+          const remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+          if (remaining > 0) {
+            void showOngoingRestNotification(
+              remaining,
+              endTime,
+              restExerciseNameRef.current
+            );
+          }
+        }
       }
     };
     const subscription = AppState.addEventListener('change', handleAppStateChange);
@@ -170,9 +193,11 @@ export function ActiveWorkoutProvider({
 
   const startRestTimer = useCallback((seconds: number, exerciseName: string) => {
     const safe = Math.max(10, Math.round(seconds));
+    const endTimeMs = Date.now() + safe * 1000;
     restNotifiedRef.current = false;
-    restEndTimeRef.current = Date.now() + safe * 1000;
-    void scheduleRestTimerNotification(safe, exerciseName);
+    restEndTimeRef.current = endTimeMs;
+    restExerciseNameRef.current = exerciseName;
+    void scheduleRestTimerNotification(safe, exerciseName, endTimeMs);
     setRestTimer({
       isRunning: true,
       remainingSeconds: safe,
@@ -192,8 +217,10 @@ export function ActiveWorkoutProvider({
           : prev.remainingSeconds;
       const nextRemaining = Math.max(5, currentRemaining + deltaSeconds);
       const nextTotal = Math.max(prev.totalSeconds, nextRemaining);
-      restEndTimeRef.current = now + nextRemaining * 1000;
-      void scheduleRestTimerNotification(nextRemaining, prev.exerciseName);
+      const nextEndTimeMs = now + nextRemaining * 1000;
+      restEndTimeRef.current = nextEndTimeMs;
+      restExerciseNameRef.current = prev.exerciseName;
+      void scheduleRestTimerNotification(nextRemaining, prev.exerciseName, nextEndTimeMs);
       return {
         ...prev,
         remainingSeconds: nextRemaining,

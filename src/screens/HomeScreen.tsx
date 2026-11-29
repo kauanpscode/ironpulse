@@ -259,34 +259,44 @@ export function HomeScreen(): React.JSX.Element {
           ) : (
             <View style={styles.recentList}>
               {recentSessions.map((session) => (
-                <Card key={session.id} style={styles.recentCard}>
-                  <View style={styles.recentTop}>
-                    <Text style={styles.recentTitle} numberOfLines={1}>
-                      {session.title}
-                    </Text>
-                    <Badge label={formatShortDate(session.startedAt)} tone="neutral" />
-                  </View>
-                  <View style={styles.recentMetrics}>
-                    <View style={styles.recentMetricItem}>
-                      <Ionicons name="barbell" size={14} color={colors.primary} />
-                      <Text style={styles.recentMetricText}>
-                        {formatTonnage(session.totalTonnage)}
+                <Pressable
+                  key={session.id}
+                  onPress={() =>
+                    navigation.navigate('WorkoutDetail', { sessionId: session.id })
+                  }
+                >
+                  <Card style={styles.recentCard}>
+                    <View style={styles.recentTop}>
+                      <Text style={styles.recentTitle} numberOfLines={1}>
+                        {session.title}
                       </Text>
+                      <View style={styles.recentTopRight}>
+                        <Badge label={formatShortDate(session.startedAt)} tone="neutral" />
+                        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                      </View>
                     </View>
-                    <View style={styles.recentMetricItem}>
-                      <Ionicons name="layers-outline" size={14} color={colors.secondary} />
-                      <Text style={styles.recentMetricText}>
-                        {session.totalValidSets} séries
-                      </Text>
+                    <View style={styles.recentMetrics}>
+                      <View style={styles.recentMetricItem}>
+                        <Ionicons name="barbell" size={14} color={colors.primary} />
+                        <Text style={styles.recentMetricText}>
+                          {formatTonnage(session.totalTonnage)}
+                        </Text>
+                      </View>
+                      <View style={styles.recentMetricItem}>
+                        <Ionicons name="layers-outline" size={14} color={colors.secondary} />
+                        <Text style={styles.recentMetricText}>
+                          {session.totalValidSets} séries
+                        </Text>
+                      </View>
+                      <View style={styles.recentMetricItem}>
+                        <Ionicons name="time-outline" size={14} color={colors.textSecondary} />
+                        <Text style={styles.recentMetricText}>
+                          {formatDurationMinutesLabel(session.durationSeconds)}
+                        </Text>
+                      </View>
                     </View>
-                    <View style={styles.recentMetricItem}>
-                      <Ionicons name="time-outline" size={14} color={colors.textSecondary} />
-                      <Text style={styles.recentMetricText}>
-                        {formatDurationMinutesLabel(session.durationSeconds)}
-                      </Text>
-                    </View>
-                  </View>
-                </Card>
+                  </Card>
+                </Pressable>
               ))}
             </View>
           )}
@@ -445,5 +455,10 @@ const getStyles = createThemedStyles(() => ({
     fontWeight: '600',
     color: colors.textSecondary,
     fontVariant: ['tabular-nums'],
+  },
+  recentTopRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
 }));

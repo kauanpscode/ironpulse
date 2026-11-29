@@ -28,6 +28,9 @@ export type RootStackParamList = {
   ExerciseDetail: {
     exerciseId: string;
   };
+  WorkoutDetail: {
+    sessionId: string;
+  };
   ReportsExport: undefined;
   Account: undefined;
 };

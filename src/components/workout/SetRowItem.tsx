@@ -94,7 +94,12 @@ export function SetRowItem({
     void hapticLight();
     setWeightText(String(ghost.weight));
     setRepsText(String(ghost.reps));
-    onUpdate({ weight: ghost.weight, reps: ghost.reps, weightMode: ghost.weightMode });
+    onUpdate({
+      weight: ghost.weight,
+      reps: ghost.reps,
+      weightMode: ghost.weightMode,
+      ...(ghost.rpe !== null ? { rpe: ghost.rpe } : {}),
+    });
   };
 
   const handleToggleComplete = (): void => {
@@ -123,13 +128,17 @@ export function SetRowItem({
       {/* Ghost reference row for progressive overload */}
       <View style={styles.metaRow}>
         {ghost ? (
-          <Pressable onPress={handleApplyGhost} style={styles.ghostPill}>
-            <Ionicons name="time-outline" size={12} color={colors.textSecondary} />
+          <Pressable
+            onPress={handleApplyGhost}
+            style={({ pressed }) => [styles.ghostPill, pressed && styles.ghostPillPressed]}
+          >
+            <Ionicons name="flash-outline" size={12} color={colors.primary} />
             <Text style={styles.ghostText}>
-              Anterior: {ghost.weight}kg{ghost.weightMode === 'per_side' ? '/lado' : ''} ×{' '}
+              Última: {ghost.weight}kg{ghost.weightMode === 'per_side' ? '/lado' : ''} ×{' '}
               {ghost.reps}
               {ghost.rpe ? ` @${ghost.rpe}` : ''}
             </Text>
+            <Text style={styles.ghostCopyHint}>• Copiar</Text>
           </Pressable>
         ) : (
           <Text style={styles.noGhostText}>Sem referência anterior</Text>
@@ -255,16 +264,25 @@ const getStyles = createThemedStyles(() => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: radii.xs,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryMuted,
+  },
+  ghostPillPressed: {
+    opacity: 0.7,
+    transform: [{ scale: 0.97 }],
   },
   ghostText: {
     fontSize: 11,
-    color: colors.textSecondary,
-    fontWeight: '600',
+    color: colors.textPrimary,
+    fontWeight: '700',
     fontVariant: ['tabular-nums'],
+  },
+  ghostCopyHint: {
+    fontSize: 10,
+    color: colors.primary,
+    fontWeight: '800',
   },
   noGhostText: {
     fontSize: 11,

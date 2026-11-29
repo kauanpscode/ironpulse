@@ -927,6 +927,26 @@ export const workoutRepository = {
     );
   },
 
+  async recalculateCompletedSessionStats(sessionId: string): Promise<void> {
+    const db = await getDatabase();
+    const agg = await db.getFirstAsync<{ tonnage: number | null; valid_sets: number | null }>(
+      `SELECT
+         SUM(volume) AS tonnage,
+         COUNT(*) AS valid_sets
+       FROM workout_sets
+       WHERE session_id = ? AND completed = 1 AND set_type != 'W'`,
+      [sessionId]
+    );
+    const totalTonnage = round2(Number(agg?.tonnage ?? 0));
+    const totalValidSets = Number(agg?.valid_sets ?? 0);
+    await db.runAsync(
+      `UPDATE workout_sessions
+       SET total_tonnage = ?, total_valid_sets = ?, updated_at = ?, sync_status = 'pending'
+       WHERE id = ?`,
+      [totalTonnage, totalValidSets, nowIso(), sessionId]
+    );
+  },
+
   async listRecentCompleted(limit = 12): Promise<WorkoutSession[]> {
     const db = await getDatabase();
     const userId = getActiveUserId();

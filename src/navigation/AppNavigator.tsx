@@ -18,6 +18,7 @@ import {
   ReportsExportScreen,
   RoutineEditorScreen,
   RoutinesScreen,
+  WorkoutDetailScreen,
 } from '../screens';
 import { colors } from '../theme';
 import type {
@@ -162,6 +163,11 @@ function AuthenticatedNavigator(): React.JSX.Element {
         name="ExerciseDetail"
         component={ExerciseDetailScreen}
         options={{ title: 'Evolução do Exercício' }}
+      />
+      <Stack.Screen
+        name="WorkoutDetail"
+        component={WorkoutDetailScreen}
+        options={{ title: 'Detalhes do Treino' }}
       />
       <Stack.Screen
         name="ReportsExport"

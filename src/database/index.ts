@@ -4,3 +4,6 @@ export * from './schema';
 export * from './migrations';
 export * from './connection';
 export * from './seed';
+export * from './postgresSchema';
+export * from './neonClient';
+export * from './syncService';

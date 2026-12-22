@@ -14,6 +14,7 @@ import {
   ExerciseLibraryScreen,
   HomeScreen,
   LoginScreen,
+  NutritionScreen,
   RegisterScreen,
   ReportsExportScreen,
   RoutineEditorScreen,
@@ -91,6 +92,8 @@ function MainTabs(): React.JSX.Element {
             iconName = focused ? 'flame' : 'flame-outline';
           } else if (route.name === 'Routines') {
             iconName = focused ? 'barbell' : 'barbell-outline';
+          } else if (route.name === 'Nutrition') {
+            iconName = focused ? 'restaurant' : 'restaurant-outline';
           } else if (route.name === 'Analytics') {
             iconName = focused ? 'stats-chart' : 'stats-chart-outline';
           } else if (route.name === 'BodyAndCardio') {
@@ -109,6 +112,11 @@ function MainTabs(): React.JSX.Element {
         name="Routines"
         component={RoutinesScreen}
         options={{ title: 'Fichas' }}
+      />
+      <Tab.Screen
+        name="Nutrition"
+        component={NutritionScreen}
+        options={{ title: 'Dieta' }}
       />
       <Tab.Screen
         name="Analytics"

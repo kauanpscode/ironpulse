@@ -61,6 +61,13 @@ export async function resetDatabaseSchema(): Promise<void> {
   const db = await getDatabase();
   await db.execAsync('PRAGMA foreign_keys = OFF;');
   const tables = [
+    'meal_items',
+    'meal_logs',
+    'favorite_meal_items',
+    'favorite_meals',
+    'custom_foods',
+    'nutrition_profiles',
+    'daily_habit_logs',
     'workout_sets',
     'workout_session_exercises',
     'workout_sessions',

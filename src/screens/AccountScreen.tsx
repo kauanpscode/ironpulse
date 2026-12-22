@@ -12,11 +12,16 @@ import * as Updates from 'expo-updates';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Badge, Button, Card, Chip } from '../components';
-import { useAuth, useTheme } from '../context';
+import { useAppContext, useAuth, useTheme } from '../context';
 import { analyticsRepository, routineRepository } from '../repositories';
 import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import { TRAINING_GOALS, type TrainingGoal } from '../types';
-import { formatShortDate } from '../utils';
+import {
+  formatShortDate,
+  getNotificationDiagnostics,
+  scheduleTestRestNotification,
+  type NotificationDiagnostics,
+} from '../utils';
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -27,6 +32,7 @@ function getInitials(name: string): string {
 
 export function AccountScreen(): React.JSX.Element {
   const styles = getStyles();
+  const { cloudSync, triggerCloudSync } = useAppContext();
   const { user, updateProfile, changePassword, logout } = useAuth();
   const { themeMode, setThemeMode } = useTheme();
 
@@ -34,6 +40,8 @@ export function AccountScreen(): React.JSX.Element {
   const [goal, setGoal] = useState<TrainingGoal>(user?.goal ?? 'Hipertrofia');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState<string | null>(null);
+  const [notifDiag, setNotifDiag] = useState<NotificationDiagnostics | null>(null);
+  const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -99,17 +107,33 @@ export function AccountScreen(): React.JSX.Element {
     setName(user.name);
     setGoal(user.goal);
     void (async () => {
-      const [streak, routines] = await Promise.all([
+      const [streak, routines, diag] = await Promise.all([
         analyticsRepository.getStreakSummary(),
         routineRepository.listWithDays(),
+        getNotificationDiagnostics(),
       ]);
       setStats({
         totalWorkouts: streak.totalWorkoutsAllTime,
         currentStreak: streak.currentStreak,
         routinesCount: routines.length,
       });
+      setNotifDiag(diag);
     })();
   }, [user]);
+
+  const handleTestRestNotification = async (): Promise<void> => {
+    setNotifFeedback('Agendando teste para 3 segundos...');
+    const ok = await scheduleTestRestNotification(3);
+    const diag = await getNotificationDiagnostics();
+    setNotifDiag(diag);
+    setNotifFeedback(
+      ok
+        ? 'Alarme agendado! Bloqueie a tela ou aguarde 3s para testar som e vibração.'
+        : Platform.OS === 'web'
+        ? 'Notificações nativas de alarme estão disponíveis no app Android/iOS.'
+        : 'Permissão de notificação negada. Ative nas configurações do aparelho.'
+    );
+  };
 
   const handleSaveProfile = async (): Promise<void> => {
     setProfileFeedback(null);
@@ -224,6 +248,79 @@ export function AccountScreen(): React.JSX.Element {
               onPress={() => void setThemeMode('light')}
             />
           </View>
+        </Card>
+
+        <Card style={styles.sectionCard}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={styles.sectionTitle}>Nuvem Neon (PostgreSQL)</Text>
+            <Badge
+              label={
+                cloudSync.state === 'syncing'
+                  ? 'Sincronizando...'
+                  : cloudSync.state === 'synced'
+                  ? 'Sincronizado'
+                  : cloudSync.state === 'error'
+                  ? 'Erro'
+                  : 'Offline'
+              }
+              tone={
+                cloudSync.state === 'synced'
+                  ? 'success'
+                  : cloudSync.state === 'syncing'
+                  ? 'primary'
+                  : cloudSync.state === 'error'
+                  ? 'danger'
+                  : 'neutral'
+              }
+            />
+          </View>
+          <Text style={styles.label}>
+            Modo Offline-First ativo: tudo funciona sem internet no SQLite local e sincroniza automaticamente com o Neon PostgreSQL quando online.
+          </Text>
+          <Text style={styles.sinceText}>
+            Pendências locais: {cloudSync.pendingCount}
+            {cloudSync.lastSyncedAt
+              ? ` • Última sync: ${formatShortDate(cloudSync.lastSyncedAt)}`
+              : ''}
+          </Text>
+          {cloudSync.lastError ? (
+            <Text style={styles.errText}>{cloudSync.lastError}</Text>
+          ) : null}
+          <Button
+            title="Sincronizar com Neon Agora"
+            variant="secondary"
+            size="md"
+            fullWidth
+            loading={cloudSync.state === 'syncing'}
+            onPress={() => void triggerCloudSync()}
+          />
+        </Card>
+
+        <Card style={styles.sectionCard}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={styles.sectionTitle}>Alarme de Descanso</Text>
+            <Badge
+              label={
+                notifDiag?.permissionGranted
+                  ? `Ativo (${notifDiag.engine})`
+                  : 'Verificar permissão'
+              }
+              tone={notifDiag?.permissionGranted ? 'success' : 'warning'}
+            />
+          </View>
+          <Text style={styles.label}>
+            {notifDiag?.exactAlarmAllowed === false
+              ? 'Alarme exato desativado no Android: ative "Alarmes e lembretes" nas configurações do app para disparo no segundo exato.'
+              : 'Timer sincronizado pelo relógio do sistema + persistência local + notificação de alta prioridade.'}
+          </Text>
+          {notifFeedback ? <Text style={styles.okText}>{notifFeedback}</Text> : null}
+          <Button
+            title="Testar Notificação de Descanso (3s)"
+            variant="ghost"
+            size="md"
+            fullWidth
+            onPress={() => void handleTestRestNotification()}
+          />
         </Card>
 
         <Card style={styles.sectionCard}>

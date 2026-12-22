@@ -59,6 +59,8 @@ export function BodyAndCardioScreen(): React.JSX.Element {
   const [selectedMetric, setSelectedMetric] = useState<BodyMetricKey>('weightKg');
 
   // Body modal state
+  const [showQuickWeightModal, setShowQuickWeightModal] = useState(false);
+  const [quickWeightText, setQuickWeightText] = useState('');
   const [showBodyModal, setShowBodyModal] = useState(false);
   const [weightKg, setWeightKg] = useState('');
   const [bodyFatPct, setBodyFatPct] = useState('');
@@ -101,6 +103,26 @@ export function BodyAndCardioScreen(): React.JSX.Element {
     if (!txt.trim()) return null;
     const n = parseFloat(txt.replace(',', '.'));
     return Number.isFinite(n) && n > 0 ? n : null;
+  };
+
+  const handleSaveQuickWeight = async (): Promise<void> => {
+    const w = parseOptNum(quickWeightText);
+    if (!w) {
+      Alert.alert('Peso obrigatório', 'Informe seu peso corporal em kg.');
+      return;
+    }
+
+    await bodyRepository.create({
+      measuredAt: toDateKey(new Date()),
+      weightKg: w,
+      notes: 'Pesagem rápida',
+    });
+
+    void hapticSuccess();
+    setQuickWeightText('');
+    setShowQuickWeightModal(false);
+    bumpDataVersion();
+    await loadAll();
   };
 
   const handleSaveBody = async (): Promise<void> => {
@@ -178,16 +200,21 @@ export function BodyAndCardioScreen(): React.JSX.Element {
           <View>
             <Text style={styles.title}>Corpo & Cardio</Text>
             <Text style={styles.subtitle}>
-              Biometria, circunferências e condicionamento
+              Tendência 7d, biometria e condicionamento
             </Text>
           </View>
           <Button
-            title={tab === 'body' ? 'Medir' : 'Cardio'}
+            title={tab === 'body' ? '+ Peso' : 'Cardio'}
             size="sm"
             variant={tab === 'body' ? 'secondary' : 'primary'}
-            onPress={() =>
-              tab === 'body' ? setShowBodyModal(true) : setShowCardioModal(true)
-            }
+            onPress={() => {
+              if (tab === 'body') {
+                setQuickWeightText(latest ? String(latest.weightKg) : '');
+                setShowQuickWeightModal(true);
+              } else {
+                setShowCardioModal(true);
+              }
+            }}
             icon={<Ionicons name="add" size={16} color={colors.textInverse} />}
           />
         </View>
@@ -474,6 +501,50 @@ export function BodyAndCardioScreen(): React.JSX.Element {
           </>
         )}
       </ScrollView>
+
+      {/* Quick Morning Weight Modal (2 taps) */}
+      <ModalSheet
+        visible={showQuickWeightModal}
+        title="Peso da Manhã (Rápido)"
+        subtitle={`Hoje • ${formatShortDate(toDateKey(new Date()))} • Atualiza tendência 7d`}
+        onClose={() => setShowQuickWeightModal(false)}
+      >
+        <Text style={styles.fieldLabel}>Peso atual (kg)</Text>
+        <TextInput
+          value={quickWeightText}
+          onChangeText={setQuickWeightText}
+          keyboardType="decimal-pad"
+          placeholder={latest ? String(latest.weightKg) : '79.5'}
+          placeholderTextColor={colors.textMuted}
+          style={styles.input}
+          autoFocus
+          selectTextOnFocus
+        />
+
+        <View style={styles.modalBtn}>
+          <Button
+            title="Salvar Peso"
+            variant="secondary"
+            size="lg"
+            fullWidth
+            onPress={() => void handleSaveQuickWeight()}
+          />
+        </View>
+
+        <View style={styles.mt}>
+          <Button
+            title="Adicionar circunferências e % gordura"
+            variant="ghost"
+            size="sm"
+            fullWidth
+            onPress={() => {
+              setWeightKg(quickWeightText);
+              setShowQuickWeightModal(false);
+              setShowBodyModal(true);
+            }}
+          />
+        </View>
+      </ModalSheet>
 
       {/* Body Measurement Modal */}
       <ModalSheet

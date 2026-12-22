@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { colors, radii, spacing, createThemedStyles } from '../../theme';
-import { formatDurationClock } from '../../utils';
+import { formatDurationClock, formatRestEndClock } from '../../utils';
 import type { RestTimerState } from '../../context';
 import { AnimatedProgressBar, PulseDot } from '../common';
 
@@ -23,6 +23,8 @@ export function RestTimerBar({
     timer.totalSeconds > 0
       ? Math.max(0, Math.min(1, timer.remainingSeconds / timer.totalSeconds))
       : 0;
+  const endClock =
+    timer.endTimeMs !== null ? ` • Fim ${formatRestEndClock(timer.endTimeMs)}` : '';
 
   return (
     <View style={styles.container}>
@@ -31,7 +33,7 @@ export function RestTimerBar({
         color={colors.primary}
         height={4}
         trackColor={colors.surfaceElevated}
-        duration={250}
+        duration={220}
       />
 
       <View style={styles.body}>
@@ -43,7 +45,7 @@ export function RestTimerBar({
             </Text>
           </View>
           <Text style={styles.subText} numberOfLines={1}>
-            Descanso • {timer.exerciseName}
+            Descanso • {timer.exerciseName}{endClock}
           </Text>
         </View>
 

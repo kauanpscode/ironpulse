@@ -73,8 +73,9 @@ export function ReportsExportScreen(): React.JSX.Element {
       const filename = `ironpulse-backup-${toDateKey(new Date())}.json`;
       const result = await saveAndShareFile(filename, json, 'application/json');
       void hapticSuccess();
+      const mealCount = payload.data.mealLogs?.length ?? 0;
       setStatusMessage(
-        `${result.message} (${payload.data.workoutSessions.length} sessões, ${payload.data.workoutSets.length} séries)`
+        `${result.message} (${payload.data.workoutSessions.length} sessões, ${payload.data.workoutSets.length} séries, ${mealCount} refeições)`
       );
     } catch (err) {
       Alert.alert(

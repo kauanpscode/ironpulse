@@ -10,12 +10,15 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test:logic": "node --experimental-strip-types scripts/verify-logic.ts",
+    "test:neon": "npx --yes tsx scripts/verify-neon-sync.ts",
+    "build": "expo export --platform web",
     "build:apk": "npx eas-cli build -p android --profile preview",
     "update:app": "npx eas-cli update --channel preview --auto"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
     "@expo/vector-icons": "^15.0.2",
+    "@neondatabase/serverless": "^1.2.2",
     "@notifee/react-native": "^9.1.8",
     "@react-navigation/bottom-tabs": "^7.22.0",
     "@react-navigation/elements": "^2.9.46",

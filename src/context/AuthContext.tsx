@@ -34,7 +34,7 @@ export function AuthProvider({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element {
-  const { isReady, bumpDataVersion } = useAppContext();
+  const { isReady, bumpDataVersion, triggerCloudSync } = useAppContext();
   const [user, setUser] = useState<UserAccount | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
 
@@ -47,6 +47,9 @@ export function AuthProvider({
         if (mounted) {
           setActiveUserId(sessionUser?.id ?? null);
           setUser(sessionUser);
+          if (sessionUser) {
+            void triggerCloudSync();
+          }
         }
       } finally {
         if (mounted) {
@@ -58,7 +61,7 @@ export function AuthProvider({
     return () => {
       mounted = false;
     };
-  }, [isReady]);
+  }, [isReady, triggerCloudSync]);
 
   const login = useCallback(
     async (input: LoginInput) => {
@@ -67,8 +70,9 @@ export function AuthProvider({
       setUser(account);
       void hapticSuccess();
       bumpDataVersion();
+      void triggerCloudSync();
     },
-    [bumpDataVersion]
+    [bumpDataVersion, triggerCloudSync]
   );
 
   const register = useCallback(
@@ -78,8 +82,9 @@ export function AuthProvider({
       setUser(account);
       void hapticSuccess();
       bumpDataVersion();
+      void triggerCloudSync();
     },
-    [bumpDataVersion]
+    [bumpDataVersion, triggerCloudSync]
   );
 
   const loginDemo = useCallback(async () => {
@@ -88,7 +93,8 @@ export function AuthProvider({
     setUser(account);
     void hapticSuccess();
     bumpDataVersion();
-  }, [bumpDataVersion]);
+    void triggerCloudSync();
+  }, [bumpDataVersion, triggerCloudSync]);
 
   const logout = useCallback(async () => {
     void hapticMedium();
@@ -114,8 +120,9 @@ export function AuthProvider({
       if (!user) return;
       await authRepository.changePassword(user.id, currentPassword, newPassword);
       void hapticSuccess();
+      bumpDataVersion();
     },
-    [user]
+    [user, bumpDataVersion]
   );
 
   return (

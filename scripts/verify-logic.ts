@@ -5,17 +5,34 @@ import {
   classifyVolumeZone,
   computeEffectiveWeight,
   computeEpley1RM,
+  computeNutritionTargetsFromTdee,
   computePercentDelta,
   computeSetVolume,
+  computeWeightTrend7d,
   detectPlateau,
   detectProgressionSignal,
   estimateRirFromRpe,
   isWorkingSet,
+  scaleFoodMacros,
 } from '../src/utils/calculations.ts';
 import { computeStreaks, formatDurationClock } from '../src/utils/dates.ts';
+import {
+  computeAdjustedRestTimer,
+  computeElapsedWorkoutSeconds,
+  computeRemainingRestSeconds,
+  parsePersistedRestTimer,
+  serializeRestTimer,
+  shouldTriggerForegroundCompleteAlert,
+} from '../src/utils/restTimer.ts';
 import { CURRENT_SCHEMA_VERSION, SCHEMA_STATEMENTS } from '../src/database/schema.ts';
+import { POSTGRES_SCHEMA_STATEMENTS } from '../src/database/postgresSchema.ts';
 import { EQUIPMENT_TYPES, MUSCLE_GROUPS } from '../src/types/domain.ts';
 import type { ExerciseSessionStats } from '../src/types/analytics.ts';
+import {
+  TACO_FOODS,
+  normalizeSearchText,
+  searchTacoFoods,
+} from '../src/data/tacoFoods.ts';
 import {
   generateSalt,
   hashPassword,
@@ -111,11 +128,12 @@ function runTests(): void {
   assert.equal(streak.currentStreak, 4);
   assert.equal(streak.bestStreak, 4);
 
-  // 8. SQLite schema completeness (v3 with single default routine)
-  assert.equal(CURRENT_SCHEMA_VERSION, 3);
-  assert.ok(SCHEMA_STATEMENTS.length >= 20);
+  // 8. SQLite v4 & PostgreSQL schema completeness
+  assert.equal(CURRENT_SCHEMA_VERSION, 4);
+  assert.ok(SCHEMA_STATEMENTS.length >= 30);
+  assert.ok(POSTGRES_SCHEMA_STATEMENTS.length >= 20);
 
-  // 9. Auth crypto: standard SHA-256 test vector + salted password hash/verify + email checks
+  // 9. Auth crypto
   assert.equal(
     sha256Hex('abc'),
     'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
@@ -128,7 +146,85 @@ function runTests(): void {
   assert.equal(normalizeEmail('  Joao@IronPulse.app  '), 'joao@ironpulse.app');
   assert.equal(isValidEmail('email-invalido'), false);
 
-  // 10. Verify seed covers all 9 muscle groups, 5 equipment types, and the exact single default routine
+  // 10. Rest Timer wall-clock accuracy, adjustments, persistence & foreground alert deduplication
+  const baseNow = 1_700_000_000_000;
+  const end90s = baseNow + 90_000;
+  assert.equal(computeRemainingRestSeconds(end90s, baseNow), 90);
+  assert.equal(computeRemainingRestSeconds(end90s, baseNow + 30_400), 60);
+  assert.equal(computeRemainingRestSeconds(end90s, baseNow + 91_000), 0);
+
+  // +15s increases remaining & total cleanly
+  const plus15 = computeAdjustedRestTimer(end90s, 90, 15, baseNow);
+  assert.equal(plus15.shouldClear, false);
+  assert.equal(plus15.remainingSeconds, 105);
+  assert.equal(plus15.totalSeconds, 105);
+
+  // -15s when remaining is 10s clears cleanly instead of getting stuck
+  const minusClear = computeAdjustedRestTimer(baseNow + 10_000, 90, -15, baseNow);
+  assert.equal(minusClear.shouldClear, true);
+
+  // Foreground alert fires only when app is active and timer just finished (<= 2.5s overdue)
+  assert.equal(shouldTriggerForegroundCompleteAlert(baseNow, baseNow + 100, 'active'), true);
+  assert.equal(shouldTriggerForegroundCompleteAlert(baseNow, baseNow + 100, 'background'), false);
+  // Returning to foreground 20s after background expiry must NOT double-vibrate
+  assert.equal(shouldTriggerForegroundCompleteAlert(baseNow, baseNow + 20_000, 'active'), false);
+
+  // Elapsed workout duration exact wall-clock
+  assert.equal(
+    computeElapsedWorkoutSeconds(new Date(baseNow).toISOString(), baseNow + 3665_000),
+    3665
+  );
+
+  // Persistence round-trip
+  const serialized = serializeRestTimer({
+    endTimeMs: end90s,
+    totalSeconds: 90,
+    exerciseName: 'Supino Reto',
+  });
+  const parsed = parsePersistedRestTimer(serialized);
+  assert.deepEqual(parsed, {
+    endTimeMs: end90s,
+    totalSeconds: 90,
+    exerciseName: 'Supino Reto',
+  });
+
+  // 11. Offline TACO food search (accent-insensitive) & macro scaling
+  assert.ok(TACO_FOODS.length >= 45);
+  assert.equal(normalizeSearchText('Pão Francês & Feijão'), 'pao frances feijao');
+  const paoMatches = searchTacoFoods('pao frances');
+  assert.ok(paoMatches.some((f) => f.id === 'taco-pao-frances'));
+  const frangoMatches = searchTacoFoods('frango');
+  assert.ok(frangoMatches[0]?.id.includes('frango'));
+  const scaled = scaleFoodMacros(159, 32, 0, 2.5, 150);
+  assert.equal(scaled.kcal, 239);
+  assert.equal(scaled.proteinG, 48);
+
+  // 12. 7-day EMA weight trend & TDEE calculator
+  const trend = computeWeightTrend7d([
+    { measuredAt: '2026-12-01', weightKg: 80.0 },
+    { measuredAt: '2026-12-03', weightKg: 79.4 },
+    { measuredAt: '2026-12-05', weightKg: 80.1 }, // water spike
+    { measuredAt: '2026-12-08', weightKg: 79.2 },
+    { measuredAt: '2026-12-12', weightKg: 78.8 },
+  ]);
+  assert.equal(trend.points.length, 5);
+  assert.equal(trend.latestRawKg, 78.8);
+  assert.ok(trend.latestTrendKg !== null && trend.latestTrendKg > 78.8 && trend.latestTrendKg < 80.0);
+  assert.ok(trend.weeklyRateKg !== null && trend.weeklyRateKg < 0);
+
+  const targets = computeNutritionTargetsFromTdee({
+    weightKg: 80,
+    heightCm: 178,
+    age: 26,
+    sex: 'male',
+    workoutsPerWeek: 4,
+    dietGoal: 'cutting',
+    cyclingEnabled: true,
+  });
+  assert.equal(targets.proteinG, 176); // 2.2g/kg in cutting
+  assert.ok(targets.caloriesTrainingDay > targets.caloriesRestDay);
+
+  // 13. Verify seed covers all 9 muscle groups, 5 equipment types, and starter routines
   const seedSource = fs.readFileSync(
     path.resolve(process.cwd(), 'src/database/seed.ts'),
     'utf8'
@@ -144,16 +240,19 @@ function runTests(): void {
     'Lower A (Foco Quadríceps)',
     'Upper B (Costas, Ombros & Hipertrofia)',
     'Lower B (Foco Posteriores)',
-    'Inferior 1 (Quadríceps e Glúteos)',
+    'Inferior 1 (Quadríceps, Adutores e Core)',
     'Push — Empurrar (Peito, Ombros e Tríceps)',
     'Inferior 2 (Posteriores e Glúteos)',
-    'Pull — Puxar (Costas, Deltoide Posterior e Bíceps)',
+    'Pull — Puxar (Costas, Ombro Posterior e Bíceps)',
   ]) {
     assert.ok(seedSource.includes(requiredDay), `Missing default routine day: ${requiredDay}`);
   }
 
   console.log('ALL_LOGIC_TESTS_PASSED', {
-    schemaStatements: SCHEMA_STATEMENTS.length,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    sqliteStatements: SCHEMA_STATEMENTS.length,
+    postgresStatements: POSTGRES_SCHEMA_STATEMENTS.length,
+    tacoFoodsCount: TACO_FOODS.length,
     musclesCovered: MUSCLE_GROUPS.length,
     equipmentCovered: EQUIPMENT_TYPES.length,
   });

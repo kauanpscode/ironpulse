@@ -7,26 +7,38 @@ import React, {
   useState,
 } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
+import { getDatabase } from '../database';
 import { workoutRepository, type UpdateSetPatch } from '../repositories';
 import type { ActiveWorkoutFull, PostWorkoutSummary, SetType } from '../types';
 import {
   cancelRestTimerNotification,
+  computeAdjustedRestTimer,
+  computeElapsedWorkoutSeconds,
+  computeRemainingRestSeconds,
   dismissOngoingRestNotification,
   ensureNotificationsReady,
   hapticLight,
   hapticMedium,
   hapticSuccess,
+  parsePersistedRestTimer,
+  registerForegroundNotificationHandler,
   scheduleRestTimerNotification,
+  serializeRestTimer,
+  shouldTriggerForegroundCompleteAlert,
   showOngoingRestNotification,
   triggerRestTimerCompleteAlert,
+  type PersistedRestTimer,
 } from '../utils';
 import { useAppContext } from './AppProvider';
 import { useAuth } from './AuthContext';
+
+const REST_TIMER_META_KEY = 'active_rest_timer_v1';
 
 export interface RestTimerState {
   isRunning: boolean;
   remainingSeconds: number;
   totalSeconds: number;
+  endTimeMs: number | null;
   exerciseName: string;
 }
 
@@ -39,7 +51,12 @@ interface ActiveWorkoutContextValue {
   startFromRoutineDay: (routineDayId: string) => Promise<void>;
   startEmptyWorkout: (title?: string) => Promise<void>;
   refreshActiveWorkout: () => Promise<void>;
-  updateSet: (setId: string, patch: UpdateSetPatch, triggerRestSeconds?: number, exerciseName?: string) => Promise<void>;
+  updateSet: (
+    setId: string,
+    patch: UpdateSetPatch,
+    triggerRestSeconds?: number,
+    exerciseName?: string
+  ) => Promise<void>;
   addSet: (sessionExerciseId: string, setType?: SetType) => Promise<void>;
   deleteSet: (setId: string) => Promise<void>;
   addExercise: (exerciseId: string) => Promise<void>;
@@ -57,10 +74,40 @@ const INITIAL_REST: RestTimerState = {
   isRunning: false,
   remainingSeconds: 0,
   totalSeconds: 0,
+  endTimeMs: null,
   exerciseName: '',
 };
 
 const ActiveWorkoutContext = createContext<ActiveWorkoutContextValue | null>(null);
+
+async function persistRestTimerToDb(state: PersistedRestTimer | null): Promise<void> {
+  try {
+    const db = await getDatabase();
+    if (!state) {
+      await db.runAsync(`DELETE FROM schema_meta WHERE key = ?`, [REST_TIMER_META_KEY]);
+    } else {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?, ?)`,
+        [REST_TIMER_META_KEY, serializeRestTimer(state)]
+      );
+    }
+  } catch {
+    // Non-fatal: timer still runs in memory
+  }
+}
+
+async function loadPersistedRestTimer(): Promise<PersistedRestTimer | null> {
+  try {
+    const db = await getDatabase();
+    const row = await db.getFirstAsync<{ value: string }>(
+      `SELECT value FROM schema_meta WHERE key = ?`,
+      [REST_TIMER_META_KEY]
+    );
+    return parsePersistedRestTimer(row?.value ?? null);
+  } catch {
+    return null;
+  }
+}
 
 export function ActiveWorkoutProvider({
   children,
@@ -77,10 +124,18 @@ export function ActiveWorkoutProvider({
 
   const restNotifiedRef = useRef(false);
   const restEndTimeRef = useRef<number | null>(null);
+  const restTotalSecondsRef = useRef<number>(0);
   const restExerciseNameRef = useRef<string>('');
+  const appStateRef = useRef<AppStateStatus>(
+    (AppState.currentState as AppStateStatus | null | undefined) ?? 'active'
+  );
 
   const clearRestTimer = useCallback(() => {
     restEndTimeRef.current = null;
+    restTotalSecondsRef.current = 0;
+    restExerciseNameRef.current = '';
+    restNotifiedRef.current = false;
+    void persistRestTimerToDb(null);
     void cancelRestTimerNotification();
     setRestTimer(INITIAL_REST);
   }, []);
@@ -89,23 +144,47 @@ export function ActiveWorkoutProvider({
     const endTime = restEndTimeRef.current;
     if (endTime === null) return;
 
-    const remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+    const nowMs = Date.now();
+    const remaining = computeRemainingRestSeconds(endTime, nowMs);
+
     if (remaining <= 0) {
+      const shouldAlertForeground = shouldTriggerForegroundCompleteAlert(
+        endTime,
+        nowMs,
+        appStateRef.current
+      );
       restEndTimeRef.current = null;
-      void dismissOngoingRestNotification();
-      if (!restNotifiedRef.current) {
+      restTotalSecondsRef.current = 0;
+      void persistRestTimerToDb(null);
+
+      if (shouldAlertForeground && !restNotifiedRef.current) {
         restNotifiedRef.current = true;
+        // Cancel pending OS alarm so it doesn't fire a duplicate 1s later
+        void cancelRestTimerNotification();
         void triggerRestTimerCompleteAlert();
+      } else {
+        // Already expired in background (OS alarm already fired); just dismiss ongoing shade
+        void dismissOngoingRestNotification();
       }
+
       setRestTimer(INITIAL_REST);
       return;
     }
 
     setRestTimer((prev) => {
-      if (!prev.isRunning || prev.remainingSeconds === remaining) return prev;
+      if (
+        prev.isRunning &&
+        prev.remainingSeconds === remaining &&
+        prev.endTimeMs === endTime
+      ) {
+        return prev;
+      }
       return {
-        ...prev,
+        isRunning: true,
         remainingSeconds: remaining,
+        totalSeconds: Math.max(restTotalSecondsRef.current, remaining),
+        endTimeMs: endTime,
+        exerciseName: restExerciseNameRef.current,
       };
     });
   }, []);
@@ -120,9 +199,38 @@ export function ActiveWorkoutProvider({
     const full = await workoutRepository.getFullSession(id);
     setActiveWorkout(full);
     if (full) {
-      const startedMs = new Date(full.session.startedAt).getTime();
-      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedMs) / 1000)));
+      setElapsedSeconds(computeElapsedWorkoutSeconds(full.session.startedAt));
+
+      // Restore active rest timer if app was reloaded/killed during a rest period
+      if (restEndTimeRef.current === null) {
+        const persisted = await loadPersistedRestTimer();
+        if (persisted) {
+          const remaining = computeRemainingRestSeconds(persisted.endTimeMs);
+          if (remaining > 0) {
+            restNotifiedRef.current = false;
+            restEndTimeRef.current = persisted.endTimeMs;
+            restTotalSecondsRef.current = persisted.totalSeconds;
+            restExerciseNameRef.current = persisted.exerciseName;
+            setRestTimer({
+              isRunning: true,
+              remainingSeconds: remaining,
+              totalSeconds: persisted.totalSeconds,
+              endTimeMs: persisted.endTimeMs,
+              exerciseName: persisted.exerciseName,
+            });
+          } else {
+            void persistRestTimerToDb(null);
+            void dismissOngoingRestNotification();
+          }
+        }
+      }
     }
+  }, []);
+
+  // Register Notifee foreground listener while provider is mounted
+  useEffect(() => {
+    const unsub = registerForegroundNotificationHandler();
+    return () => unsub();
   }, []);
 
   useEffect(() => {
@@ -140,20 +248,20 @@ export function ActiveWorkoutProvider({
   // Global workout stopwatch (wall-clock based)
   useEffect(() => {
     if (!activeWorkout) return;
-    const startedMs = new Date(activeWorkout.session.startedAt).getTime();
+    const startedAt = activeWorkout.session.startedAt;
     const syncElapsed = () => {
-      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedMs) / 1000)));
+      setElapsedSeconds(computeElapsedWorkoutSeconds(startedAt));
     };
     syncElapsed();
     const interval = setInterval(syncElapsed, 1000);
     return () => clearInterval(interval);
   }, [activeWorkout?.session.id, activeWorkout?.session.startedAt]);
 
-  // Global rest countdown timer (wall-clock based so it stays accurate after backgrounding)
+  // Global rest countdown timer (250ms tick + wall-clock math so seconds never skip or drift)
   useEffect(() => {
     if (!restTimer.isRunning) return;
     syncRestTimer();
-    const interval = setInterval(syncRestTimer, 500);
+    const interval = setInterval(syncRestTimer, 250);
     return () => clearInterval(interval);
   }, [restTimer.isRunning, syncRestTimer]);
 
@@ -164,19 +272,21 @@ export function ActiveWorkoutProvider({
     }
   }, [activeWorkout?.session.id]);
 
-  // Immediately re-sync both timers on foreground AND refresh pinned notification on background
+  // Immediately re-sync both timers on foreground AND ensure ongoing notification on background
   useEffect(() => {
     const handleAppStateChange = (nextState: AppStateStatus) => {
+      appStateRef.current = nextState;
       if (nextState === 'active') {
         if (activeWorkout) {
-          const startedMs = new Date(activeWorkout.session.startedAt).getTime();
-          setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedMs) / 1000)));
+          setElapsedSeconds(
+            computeElapsedWorkoutSeconds(activeWorkout.session.startedAt)
+          );
         }
         syncRestTimer();
-      } else if (nextState === 'background' || nextState === 'inactive') {
+      } else if (nextState === 'background') {
         const endTime = restEndTimeRef.current;
         if (endTime !== null) {
-          const remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+          const remaining = computeRemainingRestSeconds(endTime);
           if (remaining > 0) {
             void showOngoingRestNotification(
               remaining,
@@ -192,89 +302,132 @@ export function ActiveWorkoutProvider({
   }, [activeWorkout, syncRestTimer]);
 
   const startRestTimer = useCallback((seconds: number, exerciseName: string) => {
-    const safe = Math.max(10, Math.round(seconds));
+    const safe = Math.max(5, Math.round(seconds));
     const endTimeMs = Date.now() + safe * 1000;
     restNotifiedRef.current = false;
     restEndTimeRef.current = endTimeMs;
+    restTotalSecondsRef.current = safe;
     restExerciseNameRef.current = exerciseName;
+
+    void persistRestTimerToDb({
+      endTimeMs,
+      totalSeconds: safe,
+      exerciseName,
+    });
     void scheduleRestTimerNotification(safe, exerciseName, endTimeMs);
+
     setRestTimer({
       isRunning: true,
       remainingSeconds: safe,
       totalSeconds: safe,
+      endTimeMs,
       exerciseName,
     });
   }, []);
 
-  const adjustRestTimer = useCallback((deltaSeconds: number) => {
-    void hapticLight();
-    setRestTimer((prev) => {
-      if (!prev.isRunning) return prev;
-      const now = Date.now();
-      const currentRemaining =
-        restEndTimeRef.current !== null
-          ? Math.max(0, Math.ceil((restEndTimeRef.current - now) / 1000))
-          : prev.remainingSeconds;
-      const nextRemaining = Math.max(5, currentRemaining + deltaSeconds);
-      const nextTotal = Math.max(prev.totalSeconds, nextRemaining);
-      const nextEndTimeMs = now + nextRemaining * 1000;
-      restEndTimeRef.current = nextEndTimeMs;
-      restExerciseNameRef.current = prev.exerciseName;
-      void scheduleRestTimerNotification(nextRemaining, prev.exerciseName, nextEndTimeMs);
-      return {
-        ...prev,
-        remainingSeconds: nextRemaining,
-        totalSeconds: nextTotal,
-      };
-    });
-  }, []);
+  const adjustRestTimer = useCallback(
+    (deltaSeconds: number) => {
+      void hapticLight();
+      const currentEnd = restEndTimeRef.current;
+      if (currentEnd === null) return;
+
+      const result = computeAdjustedRestTimer(
+        currentEnd,
+        restTotalSecondsRef.current,
+        deltaSeconds,
+        Date.now()
+      );
+
+      if (result.shouldClear) {
+        clearRestTimer();
+        return;
+      }
+
+      const exerciseName = restExerciseNameRef.current;
+      restNotifiedRef.current = false;
+      restEndTimeRef.current = result.endTimeMs;
+      restTotalSecondsRef.current = result.totalSeconds;
+
+      void persistRestTimerToDb({
+        endTimeMs: result.endTimeMs,
+        totalSeconds: result.totalSeconds,
+        exerciseName,
+      });
+      void scheduleRestTimerNotification(
+        result.remainingSeconds,
+        exerciseName,
+        result.endTimeMs
+      );
+
+      setRestTimer({
+        isRunning: true,
+        remainingSeconds: result.remainingSeconds,
+        totalSeconds: result.totalSeconds,
+        endTimeMs: result.endTimeMs,
+        exerciseName,
+      });
+    },
+    [clearRestTimer]
+  );
 
   const skipRestTimer = useCallback(() => {
     void hapticLight();
     clearRestTimer();
   }, [clearRestTimer]);
 
-  const startFromRoutineDay = useCallback(async (routineDayId: string) => {
-    setIsLoading(true);
-    try {
-      const existingId = await workoutRepository.getInProgressSessionId();
-      if (existingId) {
-        const existing = await workoutRepository.getFullSession(existingId);
-        if (existing) {
-          setActiveWorkout(existing);
-          return;
+  const startFromRoutineDay = useCallback(
+    async (routineDayId: string) => {
+      setIsLoading(true);
+      try {
+        const existingId = await workoutRepository.getInProgressSessionId();
+        if (existingId) {
+          const existing = await workoutRepository.getFullSession(existingId);
+          if (existing) {
+            setActiveWorkout(existing);
+            setElapsedSeconds(
+              computeElapsedWorkoutSeconds(existing.session.startedAt)
+            );
+            return;
+          }
         }
+        const created = await workoutRepository.startFromRoutineDay(routineDayId);
+        setActiveWorkout(created);
+        setElapsedSeconds(0);
+        clearRestTimer();
+        void hapticMedium();
+      } finally {
+        setIsLoading(false);
       }
-      const created = await workoutRepository.startFromRoutineDay(routineDayId);
-      setActiveWorkout(created);
-      setElapsedSeconds(0);
-      clearRestTimer();
-      void hapticMedium();
-    } finally {
-      setIsLoading(false);
-    }
-  }, [clearRestTimer]);
+    },
+    [clearRestTimer]
+  );
 
-  const startEmptyWorkout = useCallback(async (title?: string) => {
-    setIsLoading(true);
-    try {
-      const existingId = await workoutRepository.getInProgressSessionId();
-      if (existingId) {
-        const existing = await workoutRepository.getFullSession(existingId);
-        if (existing) {
-          setActiveWorkout(existing);
-          return;
+  const startEmptyWorkout = useCallback(
+    async (title?: string) => {
+      setIsLoading(true);
+      try {
+        const existingId = await workoutRepository.getInProgressSessionId();
+        if (existingId) {
+          const existing = await workoutRepository.getFullSession(existingId);
+          if (existing) {
+            setActiveWorkout(existing);
+            setElapsedSeconds(
+              computeElapsedWorkoutSeconds(existing.session.startedAt)
+            );
+            return;
+          }
         }
+        const created = await workoutRepository.startEmptyWorkout(title);
+        setActiveWorkout(created);
+        setElapsedSeconds(0);
+        clearRestTimer();
+        void hapticMedium();
+      } finally {
+        setIsLoading(false);
       }
-      const created = await workoutRepository.startEmptyWorkout(title);
-      setActiveWorkout(created);
-      setElapsedSeconds(0);
-      clearRestTimer();
-      void hapticMedium();
-    } finally {
-      setIsLoading(false);
-    }
-  }, [clearRestTimer]);
+    },
+    [clearRestTimer]
+  );
 
   const updateSet = useCallback(
     async (
@@ -331,17 +484,23 @@ export function ActiveWorkoutProvider({
     []
   );
 
-  const deleteSet = useCallback(async (setId: string) => {
-    void hapticLight();
-    await workoutRepository.deleteSet(setId);
-    await refreshActiveWorkout();
-  }, [refreshActiveWorkout]);
+  const deleteSet = useCallback(
+    async (setId: string) => {
+      void hapticLight();
+      await workoutRepository.deleteSet(setId);
+      await refreshActiveWorkout();
+    },
+    [refreshActiveWorkout]
+  );
 
   const addExercise = useCallback(
     async (exerciseId: string) => {
       if (!activeWorkout) return;
       void hapticLight();
-      await workoutRepository.addExerciseToSession(activeWorkout.session.id, exerciseId);
+      await workoutRepository.addExerciseToSession(
+        activeWorkout.session.id,
+        exerciseId
+      );
       await refreshActiveWorkout();
     },
     [activeWorkout, refreshActiveWorkout]
@@ -368,9 +527,12 @@ export function ActiveWorkoutProvider({
   const finishWorkout = useCallback(
     async (notes = ''): Promise<PostWorkoutSummary | null> => {
       if (!activeWorkout) return null;
+      const exactDuration = computeElapsedWorkoutSeconds(
+        activeWorkout.session.startedAt
+      );
       const summary = await workoutRepository.finishWorkout(
         activeWorkout.session.id,
-        elapsedSeconds,
+        exactDuration,
         notes
       );
       void hapticSuccess();
@@ -381,7 +543,7 @@ export function ActiveWorkoutProvider({
       bumpDataVersion();
       return summary;
     },
-    [activeWorkout, elapsedSeconds, bumpDataVersion, clearRestTimer]
+    [activeWorkout, bumpDataVersion, clearRestTimer]
   );
 
   const cancelWorkout = useCallback(async () => {

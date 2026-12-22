@@ -6,3 +6,4 @@ export * from './analyticsRepository';
 export * from './bodyRepository';
 export * from './cardioRepository';
 export * from './exportRepository';
+export * from './nutritionRepository';

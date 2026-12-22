@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radii, spacing, createThemedStyles } from '../../theme';
 import type { ActiveSessionExercise, SetType, WeightMode } from '../../types';
-import { isWorkingSet } from '../../utils';
+import { hapticLight, isWorkingSet, round2 } from '../../utils';
 import { Badge, Card } from '../common';
 import { SetRowItem } from './SetRowItem';
 
@@ -49,6 +49,36 @@ export function ExerciseSessionCard({
     .reduce((sum, s) => sum + s.volume, 0);
 
   const workingGhosts = item.ghostSets.filter((g) => g.setType !== 'W');
+  const overloadSuggestion = (() => {
+    if (workingGhosts.length === 0 || item.repMax <= 0) return null;
+    const allHitCeiling = workingGhosts.every((g) => g.reps >= item.repMax);
+    if (!allHitCeiling) return null;
+    const refWeight = workingGhosts.reduce(
+      (max, g) => (g.weight > max ? g.weight : max),
+      0
+    );
+    if (refWeight <= 0) return null;
+    const increment =
+      currentWeightMode === 'per_side' ? 1 : refWeight >= 60 ? 2.5 : 2;
+    const nextWeight = round2(refWeight + increment);
+    const pendingSets = item.sets.filter(
+      (s) => !s.completed && isWorkingSet(s.setType) && s.weight < nextWeight
+    );
+    if (pendingSets.length === 0) return null;
+    return { nextWeight, increment, pendingSets };
+  })();
+
+  const handleApplyOverload = (): void => {
+    if (!overloadSuggestion) return;
+    void hapticLight();
+    for (const s of overloadSuggestion.pendingSets) {
+      onUpdateSet(s.id, {
+        weight: overloadSuggestion.nextWeight,
+        reps: item.repMin,
+        weightMode: currentWeightMode,
+      });
+    }
+  };
 
   return (
     <Card style={styles.card}>
@@ -85,6 +115,17 @@ export function ExerciseSessionCard({
             Substituindo nesta sessão: {item.originalExerciseName} (ficha preservada)
           </Text>
         </View>
+      ) : null}
+
+      {overloadSuggestion ? (
+        <Pressable onPress={handleApplyOverload} style={styles.overloadBanner}>
+          <Ionicons name="trending-up" size={15} color={colors.secondary} />
+          <Text style={styles.overloadText}>
+            Teto atingido na última sessão! Subir p/ {overloadSuggestion.nextWeight}kg
+            {currentWeightMode === 'per_side' ? '/lado' : ''} × {item.repMin}
+          </Text>
+          <Text style={styles.overloadAction}>Aplicar</Text>
+        </Pressable>
       ) : null}
 
       <View style={styles.toolbar}>
@@ -228,6 +269,30 @@ const getStyles = createThemedStyles(() => ({
     fontWeight: '600',
     color: colors.info,
     flex: 1,
+  },
+  overloadBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.secondaryMuted,
+    borderWidth: 1,
+    borderColor: 'rgba(132, 204, 22, 0.45)',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 7,
+    borderRadius: radii.sm,
+  },
+  overloadText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    flex: 1,
+    fontVariant: ['tabular-nums'],
+  },
+  overloadAction: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: colors.secondary,
+    textTransform: 'uppercase',
   },
   toolbar: {
     flexDirection: 'row',

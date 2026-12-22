@@ -55,6 +55,7 @@ export function ActiveWorkoutScreen(): React.JSX.Element {
     finishWorkout,
     cancelWorkout,
     clearLastSummary,
+    startRestTimer,
     adjustRestTimer,
     skipRestTimer,
   } = useActiveWorkout();
@@ -243,14 +244,25 @@ export function ActiveWorkoutScreen(): React.JSX.Element {
       {/* Effort mode & legend strip */}
       <View style={styles.subBar}>
         <Text style={styles.legendText}>
-          Tipo: W=Aquec • N=Trab • D=Drop • F=Falha
+          W=Aquec • N=Trab • D=Drop • F=Falha
         </Text>
-        <Pressable
-          onPress={() => setEffortMode((m) => (m === 'RPE' ? 'RIR' : 'RPE'))}
-          style={styles.effortToggle}
-        >
-          <Text style={styles.effortToggleText}>Esforço: {effortMode}</Text>
-        </Pressable>
+        <View style={styles.subBarActions}>
+          {!restTimer.isRunning ? (
+            <Pressable
+              onPress={() => startRestTimer(90, activeWorkout.session.title)}
+              style={styles.restQuickBtn}
+            >
+              <Ionicons name="timer-outline" size={12} color={colors.primary} />
+              <Text style={styles.restQuickText}>90s</Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={() => setEffortMode((m) => (m === 'RPE' ? 'RIR' : 'RPE'))}
+            style={styles.effortToggle}
+          >
+            <Text style={styles.effortToggleText}>Esforço: {effortMode}</Text>
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView
@@ -479,6 +491,26 @@ const getStyles = createThemedStyles(() => ({
     fontSize: 10,
     fontWeight: '600',
     color: colors.textMuted,
+  },
+  subBarActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  restQuickBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: colors.primaryMuted,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+  },
+  restQuickText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.primary,
+    fontVariant: ['tabular-nums'],
   },
   effortToggle: {
     backgroundColor: colors.warningMuted,

@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
 import { Dimensions, ScrollView, Text, View } from 'react-native';
 import { LineChart } from 'react-native-gifted-charts';
-import { colors, spacing, typography, createThemedStyles } from '../../theme';
+import { colors, radii, spacing, typography, createThemedStyles } from '../../theme';
 import type { BodyMeasurement, BodyMetricKey } from '../../types';
-import { formatDayMonthNumeric, round2 } from '../../utils';
+import { computeWeightTrend7d, formatDayMonthNumeric, round2 } from '../../utils';
 import { Badge, Card, Chip } from '../common';
 
 interface BodyTrendChartCardProps {
@@ -30,7 +30,21 @@ export function BodyTrendChartCard({
   const metricInfo =
     BODY_METRICS.find((m) => m.key === selectedMetric) ?? BODY_METRICS[0]!;
 
+  const weightTrend = useMemo(
+    () => computeWeightTrend7d(measurements),
+    [measurements]
+  );
+
+  const isWeight = selectedMetric === 'weightKg';
+
   const points = useMemo(() => {
+    if (isWeight) {
+      return weightTrend.points.map((p) => ({
+        value: p.rawWeightKg,
+        label: formatDayMonthNumeric(p.date),
+        dataPointText: `${p.rawWeightKg}`,
+      }));
+    }
     const asc = [...measurements].reverse();
     return asc
       .map((item) => {
@@ -42,8 +56,18 @@ export function BodyTrendChartCard({
           dataPointText: `${val}`,
         };
       })
-      .filter((p): p is { value: number; label: string; dataPointText: string } => p !== null);
-  }, [measurements, selectedMetric]);
+      .filter(
+        (p): p is { value: number; label: string; dataPointText: string } =>
+          p !== null
+      );
+  }, [measurements, selectedMetric, isWeight, weightTrend]);
+
+  const trendLinePoints = useMemo(() => {
+    if (!isWeight || weightTrend.points.length < 2) return undefined;
+    return weightTrend.points.map((p) => ({
+      value: p.trendWeightKg,
+    }));
+  }, [isWeight, weightTrend]);
 
   const firstVal = points[0]?.value ?? null;
   const lastVal = points[points.length - 1]?.value ?? null;
@@ -58,9 +82,18 @@ export function BodyTrendChartCard({
       ? Math.max(50, Math.floor((chartWidth - 30) / (points.length - 1)))
       : 60;
 
-  const minVal = points.reduce((m, p) => (p.value < m ? p.value : m), points[0]?.value ?? 0);
-  const maxVal = points.reduce((m, p) => (p.value > m ? p.value : m), points[0]?.value ?? 10);
-  const yOffset = Math.max(0, Math.floor(minVal - Math.max(1, (maxVal - minVal) * 0.4)));
+  const minVal = points.reduce(
+    (m, p) => (p.value < m ? p.value : m),
+    points[0]?.value ?? 0
+  );
+  const maxVal = points.reduce(
+    (m, p) => (p.value > m ? p.value : m),
+    points[0]?.value ?? 10
+  );
+  const yOffset = Math.max(
+    0,
+    Math.floor(minVal - Math.max(1, (maxVal - minVal) * 0.4))
+  );
 
   return (
     <Card>
@@ -68,10 +101,17 @@ export function BodyTrendChartCard({
         <View>
           <Text style={styles.title}>Tendência Corporal</Text>
           <Text style={styles.subtitle}>
-            {metricInfo.label} ({metricInfo.unit})
+            {isWeight
+              ? 'Peso real + Média móvel 7 dias (EMA)'
+              : `${metricInfo.label} (${metricInfo.unit})`}
           </Text>
         </View>
-        {delta !== null ? (
+        {isWeight && weightTrend.weeklyRateKg !== null ? (
+          <Badge
+            label={`${weightTrend.weeklyRateKg >= 0 ? '+' : ''}${weightTrend.weeklyRateKg} kg/sem`}
+            tone="primary"
+          />
+        ) : delta !== null ? (
           <Badge
             label={`${delta >= 0 ? '+' : ''}${delta} ${metricInfo.unit}`}
             tone={
@@ -86,6 +126,27 @@ export function BodyTrendChartCard({
           />
         ) : null}
       </View>
+
+      {isWeight && weightTrend.latestTrendKg !== null ? (
+        <View style={styles.trendKpiRow}>
+          <View style={styles.trendKpi}>
+            <Text style={styles.trendKpiVal}>{weightTrend.latestTrendKg} kg</Text>
+            <Text style={styles.trendKpiLbl}>Tendência 7d</Text>
+          </View>
+          <View style={styles.trendKpi}>
+            <Text style={styles.trendKpiVal}>{weightTrend.latestRawKg} kg</Text>
+            <Text style={styles.trendKpiLbl}>Última balança</Text>
+          </View>
+          <View style={styles.trendKpi}>
+            <Text style={[styles.trendKpiVal, { color: colors.primary }]}>
+              {weightTrend.weeklyRateKg !== null
+                ? `${weightTrend.weeklyRateKg >= 0 ? '+' : ''}${weightTrend.weeklyRateKg}`
+                : '—'}
+            </Text>
+            <Text style={styles.trendKpiLbl}>kg / semana</Text>
+          </View>
+        </View>
+      ) : null}
 
       <ScrollView
         horizontal
@@ -113,21 +174,26 @@ export function BodyTrendChartCard({
         <View style={styles.chartWrap}>
           <LineChart
             data={points}
+            data2={trendLinePoints}
             width={chartWidth}
             height={175}
             spacing={spacingPx}
             initialSpacing={18}
             endSpacing={18}
-            color={colors.secondary}
-            thickness={3}
-            areaChart
+            color={isWeight ? colors.textMuted : colors.secondary}
+            color2={colors.primary}
+            thickness={isWeight ? 2 : 3}
+            thickness2={3}
+            areaChart={!isWeight}
             curved
             startFillColor={colors.secondary}
             endFillColor={colors.surface}
             startOpacity={0.25}
             endOpacity={0.02}
-            dataPointsColor={colors.secondary}
-            dataPointsRadius={5}
+            dataPointsColor={isWeight ? colors.secondary : colors.secondary}
+            dataPointsColor2={colors.primary}
+            dataPointsRadius={4}
+            dataPointsRadius2={3}
             textColor={colors.textSecondary}
             textFontSize={10}
             textShiftY={-8}
@@ -141,6 +207,18 @@ export function BodyTrendChartCard({
             noOfSections={4}
             yAxisOffset={yOffset}
           />
+          {isWeight && trendLinePoints ? (
+            <View style={styles.legendRow}>
+              <View style={styles.legendItem}>
+                <View style={[styles.dot, { backgroundColor: colors.primary }]} />
+                <Text style={styles.legendText}>Tendência 7d (EMA)</Text>
+              </View>
+              <View style={styles.legendItem}>
+                <View style={[styles.dot, { backgroundColor: colors.secondary }]} />
+                <Text style={styles.legendText}>Peso diário (balança)</Text>
+              </View>
+            </View>
+          ) : null}
         </View>
       )}
     </Card>
@@ -161,6 +239,30 @@ const getStyles = createThemedStyles(() => ({
     ...typography.caption,
     marginTop: 2,
   },
+  trendKpiRow: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    marginBottom: spacing.md,
+  },
+  trendKpi: {
+    flex: 1,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs,
+    alignItems: 'center',
+  },
+  trendKpiVal: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  trendKpiLbl: {
+    fontSize: 10,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
   chips: {
     marginBottom: spacing.md,
   },
@@ -170,6 +272,27 @@ const getStyles = createThemedStyles(() => ({
   axisText: {
     color: colors.textMuted,
     fontSize: 10,
+  },
+  legendRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: spacing.lg,
+    marginTop: spacing.sm,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  legendText: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    fontWeight: '600',
   },
   emptyBox: {
     paddingVertical: spacing.xxl,

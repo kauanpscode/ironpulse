@@ -298,6 +298,180 @@ export const exportRepository = {
       deletedAt: r.deleted_at ? String(r.deleted_at) : null,
     }));
 
+    // v4 Nutrition & Daily Habits backup
+    const npRow = await db.getFirstAsync<RawRecord>(
+      `SELECT * FROM nutrition_profiles WHERE user_id = ? AND deleted_at IS NULL LIMIT 1`,
+      [userId]
+    );
+    const cfRows = await db.getAllAsync<RawRecord>(
+      `SELECT * FROM custom_foods WHERE user_id = ?`,
+      [userId]
+    );
+    const fmRows = await db.getAllAsync<RawRecord>(
+      `SELECT * FROM favorite_meals WHERE user_id = ?`,
+      [userId]
+    );
+    const fmiRows = await db.getAllAsync<RawRecord>(
+      `SELECT fmi.* FROM favorite_meal_items fmi
+       INNER JOIN favorite_meals fm ON fm.id = fmi.favorite_meal_id
+       WHERE fm.user_id = ? ORDER BY fmi.sort_order ASC`,
+      [userId]
+    );
+    const mlRows = await db.getAllAsync<RawRecord>(
+      `SELECT * FROM meal_logs WHERE user_id = ?`,
+      [userId]
+    );
+    const miRows = await db.getAllAsync<RawRecord>(
+      `SELECT mi.* FROM meal_items mi
+       INNER JOIN meal_logs ml ON ml.id = mi.meal_log_id
+       WHERE ml.user_id = ? ORDER BY mi.sort_order ASC`,
+      [userId]
+    );
+    const dhRows = await db.getAllAsync<RawRecord>(
+      `SELECT * FROM daily_habit_logs WHERE user_id = ?`,
+      [userId]
+    );
+
+    const nutritionProfile = npRow
+      ? {
+          id: String(npRow.id),
+          dietGoal: String(npRow.diet_goal) as 'cutting' | 'bulking' | 'maintenance' | 'recomp',
+          cyclingEnabled: Number(npRow.cycling_enabled) === 1,
+          caloriesTrainingDay: Number(npRow.calories_training_day),
+          caloriesRestDay: Number(npRow.calories_rest_day),
+          proteinG: Number(npRow.protein_g),
+          carbsTrainingG: Number(npRow.carbs_training_g),
+          carbsRestG: Number(npRow.carbs_rest_g),
+          fatG: Number(npRow.fat_g),
+          waterMlTarget: Number(npRow.water_ml_target),
+          creatineEnabled: Number(npRow.creatine_enabled) === 1,
+          targetWeeklyRateKg: Number(npRow.target_weekly_rate_kg ?? 0),
+          syncStatus: String(npRow.sync_status) as SyncStatus,
+          createdAt: String(npRow.created_at),
+          updatedAt: String(npRow.updated_at),
+          deletedAt: npRow.deleted_at ? String(npRow.deleted_at) : null,
+        }
+      : null;
+
+    const customFoods = cfRows.map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      normalizedName: String(r.normalized_name),
+      brand: String(r.brand ?? ''),
+      barcode: r.barcode ? String(r.barcode) : null,
+      source: (r.source === 'open_food_facts' ? 'open_food_facts' : 'user') as 'user' | 'open_food_facts',
+      kcalPer100g: Number(r.kcal_per_100g),
+      proteinPer100g: Number(r.protein_per_100g),
+      carbsPer100g: Number(r.carbs_per_100g),
+      fatPer100g: Number(r.fat_per_100g),
+      defaultServingG: Number(r.default_serving_g),
+      defaultServingLabel: String(r.default_serving_label),
+      useCount: Number(r.use_count ?? 0),
+      syncStatus: String(r.sync_status) as SyncStatus,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+      deletedAt: r.deleted_at ? String(r.deleted_at) : null,
+    }));
+
+    const favItemsMap = new Map<string, NonNullable<BackupPayload['data']['favoriteMeals']>[number]['items']>();
+    for (const r of fmiRows) {
+      const fid = String(r.favorite_meal_id);
+      const arr = favItemsMap.get(fid) ?? [];
+      arr.push({
+        id: String(r.id),
+        favoriteMealId: fid,
+        foodRefType: String(r.food_ref_type) as 'taco' | 'custom' | 'ai_estimated' | 'quick_add' | 'barcode',
+        foodRefId: r.food_ref_id ? String(r.food_ref_id) : null,
+        foodName: String(r.food_name),
+        grams: Number(r.grams),
+        servingLabel: String(r.serving_label ?? ''),
+        kcal: Number(r.kcal),
+        proteinG: Number(r.protein_g),
+        carbsG: Number(r.carbs_g),
+        fatG: Number(r.fat_g),
+        sortOrder: Number(r.sort_order ?? 0),
+      });
+      favItemsMap.set(fid, arr);
+    }
+
+    const favoriteMeals = fmRows.map((r) => {
+      const id = String(r.id);
+      return {
+        id,
+        name: String(r.name),
+        defaultSlot: String(r.default_slot) as 'cafe' | 'almoco' | 'lanche' | 'jantar' | 'pre_treino' | 'pos_treino' | 'extra',
+        totalKcal: Number(r.total_kcal),
+        totalProteinG: Number(r.total_protein_g),
+        totalCarbsG: Number(r.total_carbs_g),
+        totalFatG: Number(r.total_fat_g),
+        useCount: Number(r.use_count ?? 0),
+        lastUsedAt: r.last_used_at ? String(r.last_used_at) : null,
+        items: favItemsMap.get(id) ?? [],
+        syncStatus: String(r.sync_status) as SyncStatus,
+        createdAt: String(r.created_at),
+        updatedAt: String(r.updated_at),
+        deletedAt: r.deleted_at ? String(r.deleted_at) : null,
+      };
+    });
+
+    const mealItemsMap = new Map<string, NonNullable<BackupPayload['data']['mealLogs']>[number]['items']>();
+    for (const r of miRows) {
+      const mid = String(r.meal_log_id);
+      const arr = mealItemsMap.get(mid) ?? [];
+      arr.push({
+        id: String(r.id),
+        mealLogId: mid,
+        foodRefType: String(r.food_ref_type) as 'taco' | 'custom' | 'ai_estimated' | 'quick_add' | 'barcode',
+        foodRefId: r.food_ref_id ? String(r.food_ref_id) : null,
+        foodName: String(r.food_name),
+        grams: Number(r.grams),
+        servingLabel: String(r.serving_label ?? ''),
+        kcal: Number(r.kcal),
+        proteinG: Number(r.protein_g),
+        carbsG: Number(r.carbs_g),
+        fatG: Number(r.fat_g),
+        sortOrder: Number(r.sort_order ?? 0),
+      });
+      mealItemsMap.set(mid, arr);
+    }
+
+    const mealLogs = mlRows.map((r) => {
+      const id = String(r.id);
+      return {
+        id,
+        loggedDate: String(r.logged_date),
+        loggedAt: String(r.logged_at),
+        mealSlot: String(r.meal_slot) as 'cafe' | 'almoco' | 'lanche' | 'jantar' | 'pre_treino' | 'pos_treino' | 'extra',
+        title: String(r.title),
+        source: String(r.source) as 'manual' | 'favorite' | 'clone' | 'quick_add' | 'ai_photo' | 'barcode',
+        favoriteMealId: r.favorite_meal_id ? String(r.favorite_meal_id) : null,
+        totalKcal: Number(r.total_kcal),
+        totalProteinG: Number(r.total_protein_g),
+        totalCarbsG: Number(r.total_carbs_g),
+        totalFatG: Number(r.total_fat_g),
+        photoLocalUri: r.photo_local_uri ? String(r.photo_local_uri) : null,
+        aiContextNote: String(r.ai_context_note ?? ''),
+        aiConfidence: (r.ai_confidence ? String(r.ai_confidence) : null) as 'high' | 'medium' | 'low' | null,
+        portionMultiplier: Number(r.portion_multiplier ?? 1),
+        notes: String(r.notes ?? ''),
+        items: mealItemsMap.get(id) ?? [],
+        syncStatus: String(r.sync_status) as SyncStatus,
+        createdAt: String(r.created_at),
+        updatedAt: String(r.updated_at),
+        deletedAt: r.deleted_at ? String(r.deleted_at) : null,
+      };
+    });
+
+    const dailyHabitLogs = dhRows.map((r) => ({
+      id: String(r.id),
+      logDate: String(r.log_date),
+      waterMl: Number(r.water_ml),
+      creatineTaken: Number(r.creatine_taken) === 1,
+      dayTypeOverride: (r.day_type_override ? String(r.day_type_override) : null) as 'training' | 'rest' | null,
+      readinessScore: r.readiness_score !== null ? Number(r.readiness_score) : null,
+      notes: String(r.notes ?? ''),
+    }));
+
     return {
       app: 'IronPulse',
       schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -312,6 +486,11 @@ export const exportRepository = {
         workoutSets,
         bodyMeasurements,
         cardioSessions,
+        nutritionProfile,
+        customFoods,
+        favoriteMeals,
+        mealLogs,
+        dailyHabitLogs,
       },
     };
   },
@@ -556,7 +735,7 @@ export const exportRepository = {
             `INSERT OR REPLACE INTO cardio_sessions (
               id, user_id, performed_at, modality, duration_minutes, distance_km, intensity,
               calories_est, notes, sync_status, created_at, updated_at, deleted_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
             [
               c.id,
               userId,
@@ -567,7 +746,6 @@ export const exportRepository = {
               c.intensity,
               c.caloriesEst,
               c.notes,
-              c.syncStatus,
               c.createdAt,
               c.updatedAt,
               c.deletedAt,
@@ -575,9 +753,217 @@ export const exportRepository = {
           );
         }
 
+        // Restore optional v4 nutrition & habits if present in backup
+        if (
+          data.nutritionProfile !== undefined ||
+          data.customFoods ||
+          data.favoriteMeals ||
+          data.mealLogs ||
+          data.dailyHabitLogs
+        ) {
+          await db.runAsync(
+            `DELETE FROM meal_items WHERE meal_log_id IN (SELECT id FROM meal_logs WHERE user_id = ?)`,
+            [userId]
+          );
+          await db.runAsync(`DELETE FROM meal_logs WHERE user_id = ?`, [userId]);
+          await db.runAsync(
+            `DELETE FROM favorite_meal_items WHERE favorite_meal_id IN (SELECT id FROM favorite_meals WHERE user_id = ?)`,
+            [userId]
+          );
+          await db.runAsync(`DELETE FROM favorite_meals WHERE user_id = ?`, [userId]);
+          await db.runAsync(`DELETE FROM custom_foods WHERE user_id = ?`, [userId]);
+          await db.runAsync(`DELETE FROM nutrition_profiles WHERE user_id = ?`, [userId]);
+          await db.runAsync(`DELETE FROM daily_habit_logs WHERE user_id = ?`, [userId]);
+        }
+
+        if (data.nutritionProfile) {
+          const np = data.nutritionProfile;
+          await db.runAsync(
+            `INSERT OR REPLACE INTO nutrition_profiles (
+              id, user_id, diet_goal, cycling_enabled, calories_training_day, calories_rest_day,
+              protein_g, carbs_training_g, carbs_rest_g, fat_g, water_ml_target, creatine_enabled,
+              target_weekly_rate_kg, sync_status, created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+            [
+              np.id,
+              userId,
+              np.dietGoal,
+              np.cyclingEnabled ? 1 : 0,
+              np.caloriesTrainingDay,
+              np.caloriesRestDay,
+              np.proteinG,
+              np.carbsTrainingG,
+              np.carbsRestG,
+              np.fatG,
+              np.waterMlTarget,
+              np.creatineEnabled ? 1 : 0,
+              np.targetWeeklyRateKg,
+              np.createdAt,
+              np.updatedAt,
+              np.deletedAt,
+            ]
+          );
+        }
+
+        for (const cf of data.customFoods ?? []) {
+          await db.runAsync(
+            `INSERT OR REPLACE INTO custom_foods (
+              id, user_id, name, normalized_name, brand, barcode, source,
+              kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g,
+              default_serving_g, default_serving_label, use_count,
+              sync_status, created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+            [
+              cf.id,
+              userId,
+              cf.name,
+              cf.normalizedName,
+              cf.brand,
+              cf.barcode,
+              cf.source,
+              cf.kcalPer100g,
+              cf.proteinPer100g,
+              cf.carbsPer100g,
+              cf.fatPer100g,
+              cf.defaultServingG,
+              cf.defaultServingLabel,
+              cf.useCount,
+              cf.createdAt,
+              cf.updatedAt,
+              cf.deletedAt,
+            ]
+          );
+        }
+
+        for (const fm of data.favoriteMeals ?? []) {
+          await db.runAsync(
+            `INSERT OR REPLACE INTO favorite_meals (
+              id, user_id, name, default_slot, total_kcal, total_protein_g,
+              total_carbs_g, total_fat_g, use_count, last_used_at,
+              sync_status, created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+            [
+              fm.id,
+              userId,
+              fm.name,
+              fm.defaultSlot,
+              fm.totalKcal,
+              fm.totalProteinG,
+              fm.totalCarbsG,
+              fm.totalFatG,
+              fm.useCount,
+              fm.lastUsedAt,
+              fm.createdAt,
+              fm.updatedAt,
+              fm.deletedAt,
+            ]
+          );
+          for (const it of fm.items) {
+            await db.runAsync(
+              `INSERT OR REPLACE INTO favorite_meal_items (
+                id, favorite_meal_id, food_ref_type, food_ref_id, food_name,
+                grams, serving_label, kcal, protein_g, carbs_g, fat_g, sort_order
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                it.id,
+                fm.id,
+                it.foodRefType,
+                it.foodRefId,
+                it.foodName,
+                it.grams,
+                it.servingLabel,
+                it.kcal,
+                it.proteinG,
+                it.carbsG,
+                it.fatG,
+                it.sortOrder,
+              ]
+            );
+          }
+        }
+
+        for (const ml of data.mealLogs ?? []) {
+          await db.runAsync(
+            `INSERT OR REPLACE INTO meal_logs (
+              id, user_id, logged_date, logged_at, meal_slot, title, source, favorite_meal_id,
+              total_kcal, total_protein_g, total_carbs_g, total_fat_g,
+              photo_local_uri, ai_context_note, ai_confidence, portion_multiplier, notes,
+              sync_status, created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+            [
+              ml.id,
+              userId,
+              ml.loggedDate,
+              ml.loggedAt,
+              ml.mealSlot,
+              ml.title,
+              ml.source,
+              ml.favoriteMealId,
+              ml.totalKcal,
+              ml.totalProteinG,
+              ml.totalCarbsG,
+              ml.totalFatG,
+              ml.photoLocalUri,
+              ml.aiContextNote,
+              ml.aiConfidence,
+              ml.portionMultiplier,
+              ml.notes,
+              ml.createdAt,
+              ml.updatedAt,
+              ml.deletedAt,
+            ]
+          );
+          for (const it of ml.items) {
+            await db.runAsync(
+              `INSERT OR REPLACE INTO meal_items (
+                id, meal_log_id, food_ref_type, food_ref_id, food_name, grams, serving_label,
+                kcal, protein_g, carbs_g, fat_g, sort_order, sync_status, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+              [
+                it.id,
+                ml.id,
+                it.foodRefType,
+                it.foodRefId,
+                it.foodName,
+                it.grams,
+                it.servingLabel,
+                it.kcal,
+                it.proteinG,
+                it.carbsG,
+                it.fatG,
+                it.sortOrder,
+                ml.createdAt,
+                ml.updatedAt,
+              ]
+            );
+          }
+        }
+
+        const ts = nowIso();
+        for (const dh of data.dailyHabitLogs ?? []) {
+          await db.runAsync(
+            `INSERT OR REPLACE INTO daily_habit_logs (
+              id, user_id, log_date, water_ml, creatine_taken, day_type_override,
+              readiness_score, notes, sync_status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+            [
+              dh.id,
+              userId,
+              dh.logDate,
+              dh.waterMl,
+              dh.creatineTaken ? 1 : 0,
+              dh.dayTypeOverride,
+              dh.readinessScore,
+              dh.notes,
+              ts,
+              ts,
+            ]
+          );
+        }
+
         await db.runAsync(
           `INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('seeded_at', ?)`,
-          [nowIso()]
+          [ts]
         );
       });
     } finally {

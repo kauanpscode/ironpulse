@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -12,20 +14,29 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  AnimatedProgressBar,
   Badge,
+  Button,
   Card,
   ConsistencyHeatmap,
   EmptyState,
   FadeInView,
+  ModalSheet,
   NextWorkoutCard,
   PulseDot,
   SectionHeader,
   WeeklyMuscleVolumeCard,
 } from '../components';
 import { useActiveWorkout, useAppContext, useAuth, useTheme } from '../context';
-import { analyticsRepository, workoutRepository } from '../repositories';
+import {
+  analyticsRepository,
+  bodyRepository,
+  nutritionRepository,
+  workoutRepository,
+} from '../repositories';
 import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import type {
+  DailyNutritionSummary,
   HeatmapDay,
   NextWorkoutRecommendation,
   RootStackParamList,
@@ -34,10 +45,14 @@ import type {
   WorkoutSession,
 } from '../types';
 import {
+  computeWeightTrend7d,
   formatDurationClock,
   formatDurationMinutesLabel,
   formatShortDate,
   formatTonnage,
+  hapticLight,
+  hapticSuccess,
+  toDateKey,
 } from '../utils';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -53,7 +68,7 @@ const EMPTY_STREAK: StreakSummary = {
 export function HomeScreen(): React.JSX.Element {
   const styles = getStyles();
   const navigation = useNavigation<Nav>();
-  const { dataVersion } = useAppContext();
+  const { dataVersion, bumpDataVersion, cloudSync } = useAppContext();
   const { user } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const { activeWorkout, elapsedSeconds, startFromRoutineDay, startEmptyWorkout } =
@@ -75,23 +90,58 @@ export function HomeScreen(): React.JSX.Element {
   const [weeklyVolume, setWeeklyVolume] = useState<WeeklyMuscleVolume[]>([]);
   const [nextWorkout, setNextWorkout] = useState<NextWorkoutRecommendation | null>(null);
   const [recentSessions, setRecentSessions] = useState<WorkoutSession[]>([]);
+  const [nutritionToday, setNutritionToday] = useState<DailyNutritionSummary | null>(null);
+  const [trendWeightKg, setTrendWeightKg] = useState<number | null>(null);
+  const [showQuickWeight, setShowQuickWeight] = useState(false);
+  const [quickWeightInput, setQuickWeightInput] = useState('');
 
   const loadDashboard = useCallback(async () => {
-    const [hm, st, vol, next, recent] = await Promise.all([
+    const todayKey = toDateKey(new Date());
+    const [hm, st, vol, next, recent, nut, bodyList] = await Promise.all([
       analyticsRepository.getHeatmapData(12),
       analyticsRepository.getStreakSummary(),
       analyticsRepository.getWeeklyMuscleVolume(),
       analyticsRepository.getNextWorkoutRecommendation(),
       workoutRepository.listRecentCompleted(5),
+      nutritionRepository.getDailySummary(todayKey),
+      bodyRepository.list(),
     ]);
     setHeatmap(hm);
     setStreak(st);
     setWeeklyVolume(vol);
     setNextWorkout(next);
     setRecentSessions(recent);
+    setNutritionToday(nut);
+    const trend = computeWeightTrend7d(bodyList);
+    setTrendWeightKg(trend.latestTrendKg ?? bodyList[0]?.weightKg ?? null);
     setLoading(false);
     setRefreshing(false);
   }, []);
+
+  const handleQuickAddWater = async (): Promise<void> => {
+    void hapticLight();
+    await nutritionRepository.addWater(toDateKey(new Date()), 250);
+    bumpDataVersion();
+    await loadDashboard();
+  };
+
+  const handleSaveQuickWeight = async (): Promise<void> => {
+    const w = parseFloat(quickWeightInput.replace(',', '.'));
+    if (!Number.isFinite(w) || w <= 0) {
+      Alert.alert('Peso inválido', 'Informe seu peso em kg.');
+      return;
+    }
+    await bodyRepository.create({
+      measuredAt: toDateKey(new Date()),
+      weightKg: w,
+      notes: 'Pesagem rápida (Painel)',
+    });
+    void hapticSuccess();
+    setShowQuickWeight(false);
+    setQuickWeightInput('');
+    bumpDataVersion();
+    await loadDashboard();
+  };
 
   useEffect(() => {
     void loadDashboard();
@@ -230,6 +280,66 @@ export function HomeScreen(): React.JSX.Element {
           />
         </FadeInView>
 
+        {nutritionToday ? (
+          <FadeInView delay={120}>
+            <Card style={styles.dietCard}>
+              <View style={styles.dietTop}>
+                <View>
+                  <Text style={styles.dietTitle}>Dieta & Peso Hoje</Text>
+                  <Text style={styles.dietSub}>
+                    {nutritionToday.consumedKcal}/{nutritionToday.targetKcal} kcal •{' '}
+                    {Math.round(nutritionToday.consumedProteinG)}/{nutritionToday.targetProteinG}g prot
+                  </Text>
+                </View>
+                <Badge
+                  label={
+                    cloudSync.state === 'synced'
+                      ? 'Neon ✓'
+                      : cloudSync.state === 'syncing'
+                      ? 'Sync...'
+                      : 'Offline'
+                  }
+                  tone={cloudSync.state === 'synced' ? 'success' : 'neutral'}
+                />
+              </View>
+
+              <AnimatedProgressBar
+                progress={
+                  nutritionToday.targetProteinG > 0
+                    ? Math.min(1, nutritionToday.consumedProteinG / nutritionToday.targetProteinG)
+                    : 0
+                }
+                color={colors.secondary}
+                height={6}
+              />
+
+              <View style={styles.dietActionsRow}>
+                <Pressable
+                  onPress={() => {
+                    setQuickWeightInput(trendWeightKg ? String(trendWeightKg) : '');
+                    setShowQuickWeight(true);
+                  }}
+                  style={styles.dietQuickBtn}
+                >
+                  <Ionicons name="scale-outline" size={14} color={colors.secondary} />
+                  <Text style={styles.dietQuickBtnText}>
+                    {trendWeightKg ? `${trendWeightKg} kg • +Peso` : '+ Peso'}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleQuickAddWater()}
+                  style={styles.dietQuickBtn}
+                >
+                  <Ionicons name="water-outline" size={14} color={colors.info} />
+                  <Text style={styles.dietQuickBtnText}>
+                    +250ml ({(nutritionToday.habit.waterMl / 1000).toFixed(1)}L)
+                  </Text>
+                </Pressable>
+              </View>
+            </Card>
+          </FadeInView>
+        ) : null}
+
         <FadeInView delay={150}>
           <ConsistencyHeatmap days={heatmap} streak={streak} />
         </FadeInView>
@@ -302,6 +412,34 @@ export function HomeScreen(): React.JSX.Element {
           )}
         </FadeInView>
       </ScrollView>
+
+      <ModalSheet
+        visible={showQuickWeight}
+        title="Peso da Manhã (2 Toques)"
+        subtitle={`Hoje • ${formatShortDate(toDateKey(new Date()))}`}
+        onClose={() => setShowQuickWeight(false)}
+      >
+        <Text style={styles.quickModalLabel}>Peso atual (kg)</Text>
+        <TextInput
+          value={quickWeightInput}
+          onChangeText={setQuickWeightInput}
+          keyboardType="decimal-pad"
+          placeholder={trendWeightKg ? String(trendWeightKg) : '79.5'}
+          placeholderTextColor={colors.textMuted}
+          style={styles.quickModalInput}
+          autoFocus
+          selectTextOnFocus
+        />
+        <View style={{ marginTop: spacing.md }}>
+          <Button
+            title="Salvar Peso"
+            variant="secondary"
+            size="lg"
+            fullWidth
+            onPress={() => void handleSaveQuickWeight()}
+          />
+        </View>
+      </ModalSheet>
     </SafeAreaView>
   );
 }
@@ -460,5 +598,65 @@ const getStyles = createThemedStyles(() => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  dietCard: {
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  dietTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  dietTitle: {
+    ...typography.subtitle,
+  },
+  dietSub: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  dietActionsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: 2,
+  },
+  dietQuickBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.sm,
+    paddingVertical: 9,
+    paddingHorizontal: spacing.sm,
+  },
+  dietQuickBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  quickModalLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    marginBottom: 6,
+  },
+  quickModalInput: {
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
   },
 }));

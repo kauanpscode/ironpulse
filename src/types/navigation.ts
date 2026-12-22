@@ -8,6 +8,7 @@ export type AuthStackParamList = {
 export type MainTabParamList = {
   Home: undefined;
   Routines: undefined;
+  Nutrition: undefined;
   Analytics: undefined;
   BodyAndCardio: undefined;
 };

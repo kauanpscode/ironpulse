@@ -1,30 +1,68 @@
 import { Alert, NativeModules, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
-const REST_COMPLETE_CHANNEL_ID = 'ironpulse-rest-alarm-v4';
-const REST_ONGOING_CHANNEL_ID = 'ironpulse-rest-ongoing-v4';
+// Bump channel IDs to v5 so Android recreates fresh channels with sound + vibration + lockscreen visibility
+const REST_COMPLETE_CHANNEL_ID = 'ironpulse-rest-alarm-v5';
+const REST_ONGOING_CHANNEL_ID = 'ironpulse-rest-ongoing-v5';
 export const COMPLETE_NOTIF_ID = 'ironpulse-rest-complete-notif';
 export const ONGOING_NOTIF_ID = 'ironpulse-rest-ongoing-notif';
 
 type NotifeeModule = typeof import('@notifee/react-native');
 
+export interface NotificationDiagnostics {
+  engine: 'notifee' | 'expo' | 'web';
+  permissionGranted: boolean;
+  exactAlarmAllowed: boolean | null;
+}
+
 let notifeeModCache: NotifeeModule | null | undefined;
 let notifeeInitialized = false;
 let expoInitialized = false;
 let promptedExactAlarm = false;
+let foregroundUnsubscribe: (() => void) | null = null;
+
+// Serializes all async OS notification operations and discards stale schedules
+let notifQueue: Promise<void> = Promise.resolve();
+let scheduleGeneration = 0;
+let lastOngoingEndTimeMs: number | null = null;
+
+function enqueueNotifOp(task: () => Promise<void>): Promise<void> {
+  const run = notifQueue.then(task, task);
+  notifQueue = run.catch(() => {
+    // Keep queue alive on individual errors
+  });
+  return run;
+}
 
 export function getNotifee(): NotifeeModule | null {
   if (Platform.OS === 'web') return null;
-  if (notifeeModCache) return notifeeModCache;
+  if (notifeeModCache !== undefined) return notifeeModCache;
 
   try {
-    if (!NativeModules.NotifeeApiModule) {
+    const hasLegacyNative = Boolean(NativeModules.NotifeeApiModule);
+    const hasTurboProxy = Boolean(
+      (globalThis as { __turboModuleProxy?: unknown }).__turboModuleProxy
+    );
+    if (!hasLegacyNative && !hasTurboProxy) {
+      notifeeModCache = null;
       return null;
     }
+
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    notifeeModCache = require('@notifee/react-native') as NotifeeModule;
-    return notifeeModCache;
+    const mod = require('@notifee/react-native') as NotifeeModule;
+    if (mod?.default && typeof mod.default.displayNotification === 'function') {
+      // In Expo Go without native Notifee linked, getNotificationSettings throws or NativeModules is absent
+      if (!hasLegacyNative) {
+        notifeeModCache = null;
+        return null;
+      }
+      notifeeModCache = mod;
+      return notifeeModCache;
+    }
+    notifeeModCache = null;
+    return null;
   } catch {
+    notifeeModCache = null;
     return null;
   }
 }
@@ -40,6 +78,7 @@ export function registerBackgroundNotificationHandler(): void {
         type === mod.EventType.DELIVERED &&
         detail.notification?.id === COMPLETE_NOTIF_ID
       ) {
+        lastOngoingEndTimeMs = null;
         try {
           await mod.default.cancelDisplayedNotification(ONGOING_NOTIF_ID);
         } catch {
@@ -49,6 +88,34 @@ export function registerBackgroundNotificationHandler(): void {
     });
   } catch {
     // Ignore if unsupported
+  }
+}
+
+export function registerForegroundNotificationHandler(): () => void {
+  if (Platform.OS === 'web') return () => {};
+  const mod = getNotifee();
+  if (!mod) return () => {};
+
+  if (foregroundUnsubscribe) {
+    return foregroundUnsubscribe;
+  }
+
+  try {
+    foregroundUnsubscribe = mod.default.onForegroundEvent(({ type, detail }) => {
+      if (
+        type === mod.EventType.DELIVERED &&
+        detail.notification?.id === COMPLETE_NOTIF_ID
+      ) {
+        lastOngoingEndTimeMs = null;
+        void mod.default.cancelDisplayedNotification(ONGOING_NOTIF_ID).catch(() => {});
+      }
+    });
+    return () => {
+      foregroundUnsubscribe?.();
+      foregroundUnsubscribe = null;
+    };
+  } catch {
+    return () => {};
   }
 }
 
@@ -87,6 +154,7 @@ async function ensureNotifeeReady(mod: NotifeeModule): Promise<boolean> {
           importance: mod.AndroidImportance.HIGH,
           sound: 'default',
           vibration: true,
+          // Notifee Android requires an even number of strictly positive integers
           vibrationPattern: [300, 150, 300, 150, 500, 200],
           bypassDnd: true,
           lights: true,
@@ -181,12 +249,44 @@ export async function ensureNotificationsReady(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
   const mod = getNotifee();
   if (mod) {
-    return ensureNotifeeReady(mod);
+    const ok = await ensureNotifeeReady(mod);
+    if (ok) return true;
   }
   return ensureExpoNotificationsReady();
 }
 
-export async function showOngoingRestNotification(
+export async function getNotificationDiagnostics(): Promise<NotificationDiagnostics> {
+  if (Platform.OS === 'web') {
+    return { engine: 'web', permissionGranted: false, exactAlarmAllowed: null };
+  }
+  const mod = getNotifee();
+  if (mod) {
+    try {
+      const settings = await mod.default.getNotificationSettings();
+      const granted =
+        settings.authorizationStatus >= mod.AuthorizationStatus.AUTHORIZED;
+      const exactAlarmAllowed =
+        Platform.OS === 'android'
+          ? settings.android.alarm === mod.AndroidNotificationSetting.ENABLED
+          : null;
+      return { engine: 'notifee', permissionGranted: granted, exactAlarmAllowed };
+    } catch {
+      // Fall through to expo-notifications check
+    }
+  }
+  try {
+    const perm = await Notifications.getPermissionsAsync();
+    return {
+      engine: 'expo',
+      permissionGranted: perm.status === 'granted',
+      exactAlarmAllowed: null,
+    };
+  } catch {
+    return { engine: 'expo', permissionGranted: false, exactAlarmAllowed: null };
+  }
+}
+
+async function displayOngoingNotificationInternal(
   remainingSeconds: number,
   endTimeMs: number,
   exerciseName: string
@@ -198,33 +298,34 @@ export async function showOngoingRestNotification(
   const mod = getNotifee();
   if (mod) {
     const granted = await ensureNotifeeReady(mod);
-    if (!granted) return;
-
-    try {
-      await mod.default.displayNotification({
-        id: ONGOING_NOTIF_ID,
-        title: '⏱ Descanso em andamento',
-        body: exerciseName
-          ? `${exerciseName} • Toque para voltar ao treino`
-          : 'Toque para voltar ao treino',
-        android: {
-          channelId: REST_ONGOING_CHANNEL_ID,
-          ongoing: true,
-          autoCancel: false,
-          onlyAlertOnce: true,
-          showChronometer: true,
-          chronometerDirection: 'down',
-          timestamp: endTimeMs,
-          timeoutAfter: remainingMs,
-          color: '#F97316',
-          category: mod.AndroidCategory.PROGRESS,
-          visibility: mod.AndroidVisibility.PUBLIC,
-          pressAction: { id: 'default' },
-        },
-      });
-      return;
-    } catch {
-      // Fall through to expo-notifications fallback
+    if (granted) {
+      try {
+        await mod.default.displayNotification({
+          id: ONGOING_NOTIF_ID,
+          title: '⏱ Descanso em andamento',
+          body: exerciseName
+            ? `${exerciseName} • Fim às ${formatClockTime(endTimeMs)}`
+            : `Fim às ${formatClockTime(endTimeMs)} • Toque para voltar`,
+          android: {
+            channelId: REST_ONGOING_CHANNEL_ID,
+            ongoing: true,
+            autoCancel: false,
+            onlyAlertOnce: true,
+            showChronometer: true,
+            chronometerDirection: 'down',
+            timestamp: endTimeMs,
+            timeoutAfter: remainingMs,
+            color: '#F97316',
+            category: mod.AndroidCategory.PROGRESS,
+            visibility: mod.AndroidVisibility.PUBLIC,
+            pressAction: { id: 'default' },
+          },
+        });
+        lastOngoingEndTimeMs = endTimeMs;
+        return;
+      } catch {
+        // Fall through to expo-notifications fallback
+      }
     }
   }
 
@@ -244,18 +345,37 @@ export async function showOngoingRestNotification(
         sound: false,
         priority: Notifications.AndroidNotificationPriority.LOW,
       },
-      trigger:
-        Platform.OS === 'android'
-          ? { channelId: REST_ONGOING_CHANNEL_ID }
-          : null,
+      // Immediate delivery: trigger=null is valid on both Android and iOS
+      trigger: null,
     });
+    lastOngoingEndTimeMs = endTimeMs;
   } catch {
     // Ignore errors
   }
 }
 
-export async function dismissOngoingRestNotification(): Promise<void> {
+export async function showOngoingRestNotification(
+  remainingSeconds: number,
+  endTimeMs: number,
+  exerciseName: string
+): Promise<void> {
   if (Platform.OS === 'web') return;
+  // Avoid redundant re-posting on inactive -> background transitions if already showing the same endTime
+  if (
+    lastOngoingEndTimeMs !== null &&
+    Math.abs(lastOngoingEndTimeMs - endTimeMs) < 900
+  ) {
+    return;
+  }
+  const gen = scheduleGeneration;
+  return enqueueNotifOp(async () => {
+    if (gen !== scheduleGeneration) return;
+    await displayOngoingNotificationInternal(remainingSeconds, endTimeMs, exerciseName);
+  });
+}
+
+async function dismissOngoingInternal(): Promise<void> {
+  lastOngoingEndTimeMs = null;
   const mod = getNotifee();
   if (mod) {
     try {
@@ -281,23 +401,33 @@ export async function dismissOngoingRestNotification(): Promise<void> {
   }
 }
 
+export async function dismissOngoingRestNotification(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  return enqueueNotifOp(dismissOngoingInternal);
+}
+
 export async function cancelRestTimerNotification(): Promise<void> {
   if (Platform.OS === 'web') return;
-  await dismissOngoingRestNotification();
-  const mod = getNotifee();
-  if (mod) {
+  scheduleGeneration += 1;
+  return enqueueNotifOp(async () => {
+    await dismissOngoingInternal();
+    const mod = getNotifee();
+    if (mod) {
+      try {
+        await mod.default.cancelTriggerNotification(COMPLETE_NOTIF_ID);
+        await mod.default.cancelDisplayedNotification(COMPLETE_NOTIF_ID);
+        await mod.default.cancelNotification(COMPLETE_NOTIF_ID);
+      } catch {
+        // Ignore
+      }
+    }
     try {
-      await mod.default.cancelTriggerNotification(COMPLETE_NOTIF_ID);
-      await mod.default.cancelNotification(COMPLETE_NOTIF_ID);
+      await Notifications.cancelScheduledNotificationAsync(COMPLETE_NOTIF_ID);
+      await Notifications.dismissNotificationAsync(COMPLETE_NOTIF_ID);
     } catch {
       // Ignore
     }
-  }
-  try {
-    await Notifications.cancelScheduledNotificationAsync(COMPLETE_NOTIF_ID);
-  } catch {
-    // Ignore
-  }
+  });
 }
 
 export async function scheduleRestTimerNotification(
@@ -306,127 +436,188 @@ export async function scheduleRestTimerNotification(
   endTimeMs?: number
 ): Promise<void> {
   if (Platform.OS === 'web') return;
+  scheduleGeneration += 1;
+  const myGen = scheduleGeneration;
   const safeSeconds = Math.max(1, Math.round(seconds));
-  const targetMs = Math.max(Date.now() + 1500, endTimeMs ?? Date.now() + safeSeconds * 1000);
+  const targetMs = Math.max(
+    Date.now() + 1000,
+    endTimeMs ?? Date.now() + safeSeconds * 1000
+  );
 
-  const mod = getNotifee();
-  if (mod) {
-    try {
-      await mod.default.cancelTriggerNotification(COMPLETE_NOTIF_ID);
-      await mod.default.cancelDisplayedNotification(COMPLETE_NOTIF_ID);
-    } catch {
-      // Ignore
-    }
+  return enqueueNotifOp(async () => {
+    if (myGen !== scheduleGeneration) return;
 
-    const granted = await ensureNotifeeReady(mod);
-    if (!granted) return;
-
-    // 1. Live native Android countdown chronometer in the notification shade
-    await showOngoingRestNotification(safeSeconds, targetMs, exerciseName);
-
-    // 2. High-priority alarm notification that wakes screen + vibrates + plays sound
-    const completeNotification = {
-      id: COMPLETE_NOTIF_ID,
-      title: 'Descanso finalizado! 💪',
-      body: exerciseName
-        ? `Hora da próxima série — ${exerciseName}`
-        : 'Hora da próxima série!',
-      android: {
-        channelId: REST_COMPLETE_CHANNEL_ID,
-        importance: mod.AndroidImportance.HIGH,
-        sound: 'default',
-        vibrationPattern: [300, 150, 300, 150, 500, 200],
-        lightUpScreen: true,
-        visibility: mod.AndroidVisibility.PUBLIC,
-        color: '#84CC16',
-        category: mod.AndroidCategory.ALARM,
-        pressAction: { id: 'default' },
-      },
-      ios: {
-        sound: 'default',
-      },
-    };
-
-    // Attempt 1: Exact AlarmClock (never delayed by Doze when Alarms & Reminders is allowed)
-    try {
-      await mod.default.createTriggerNotification(completeNotification, {
-        type: mod.TriggerType.TIMESTAMP,
-        timestamp: targetMs,
-        alarmManager: {
-          type: mod.AlarmType.SET_ALARM_CLOCK,
-        },
-      });
-      return;
-    } catch {
-      // Attempt 2: SET_AND_ALLOW_WHILE_IDLE (does NOT require exact alarm permission, still pierces Doze!)
+    const mod = getNotifee();
+    if (mod) {
       try {
-        await mod.default.createTriggerNotification(completeNotification, {
-          type: mod.TriggerType.TIMESTAMP,
-          timestamp: targetMs,
-          alarmManager: {
-            type: mod.AlarmType.SET_AND_ALLOW_WHILE_IDLE,
-          },
-        });
-        return;
+        await mod.default.cancelTriggerNotification(COMPLETE_NOTIF_ID);
+        await mod.default.cancelDisplayedNotification(COMPLETE_NOTIF_ID);
       } catch {
-        // Fall through to expo-notifications
+        // Ignore
       }
-    }
-  }
 
-  // Fallback for Expo Go
-  try {
-    await Notifications.cancelScheduledNotificationAsync(COMPLETE_NOTIF_ID);
-  } catch {
-    // Ignore
-  }
+      if (myGen !== scheduleGeneration) return;
 
-  const granted = await ensureExpoNotificationsReady();
-  if (!granted) return;
+      const granted = await ensureNotifeeReady(mod);
+      if (granted) {
+        if (myGen !== scheduleGeneration) return;
 
-  await showOngoingRestNotification(safeSeconds, targetMs, exerciseName);
+        // 1. Live native Android countdown chronometer in notification shade
+        await displayOngoingNotificationInternal(safeSeconds, targetMs, exerciseName);
 
-  try {
-    await Notifications.scheduleNotificationAsync({
-      identifier: COMPLETE_NOTIF_ID,
-      content: {
-        title: 'Descanso finalizado! 💪',
-        body: exerciseName
-          ? `Hora da próxima série — ${exerciseName}`
-          : 'Hora da próxima série!',
-        sound: 'default',
-        priority: Notifications.AndroidNotificationPriority.MAX,
-        vibrate: [0, 300, 150, 300, 150, 500],
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: new Date(targetMs),
-        channelId: Platform.OS === 'android' ? REST_COMPLETE_CHANNEL_ID : undefined,
-        delivery: Platform.OS === 'android' ? 'alarmClock' : undefined,
-      },
-    });
-  } catch {
-    try {
-      await Notifications.scheduleNotificationAsync({
-        identifier: COMPLETE_NOTIF_ID,
-        content: {
+        if (myGen !== scheduleGeneration) return;
+
+        // 2. High-priority alarm notification (sound + vibration + screen wake)
+        const completeNotification = {
+          id: COMPLETE_NOTIF_ID,
           title: 'Descanso finalizado! 💪',
           body: exerciseName
             ? `Hora da próxima série — ${exerciseName}`
             : 'Hora da próxima série!',
-          sound: 'default',
-          priority: Notifications.AndroidNotificationPriority.MAX,
-          vibrate: [0, 300, 150, 300, 150, 500],
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date: new Date(targetMs),
-          channelId: Platform.OS === 'android' ? REST_COMPLETE_CHANNEL_ID : undefined,
-          delivery: Platform.OS === 'android' ? 'bestEffort' : undefined,
-        },
-      });
+          android: {
+            channelId: REST_COMPLETE_CHANNEL_ID,
+            importance: mod.AndroidImportance.HIGH,
+            sound: 'default',
+            vibrationPattern: [300, 150, 300, 150, 500, 200],
+            lightUpScreen: true,
+            visibility: mod.AndroidVisibility.PUBLIC,
+            color: '#84CC16',
+            category: mod.AndroidCategory.ALARM,
+            pressAction: { id: 'default' },
+          },
+          ios: {
+            sound: 'default',
+          },
+        };
+
+        // Attempt 1: Exact AlarmClock (pierces Doze when Alarms & Reminders is allowed)
+        try {
+          await mod.default.createTriggerNotification(completeNotification, {
+            type: mod.TriggerType.TIMESTAMP,
+            timestamp: targetMs,
+            alarmManager: {
+              type: mod.AlarmType.SET_ALARM_CLOCK,
+            },
+          });
+          return;
+        } catch {
+          // Attempt 2: SET_EXACT_AND_ALLOW_WHILE_IDLE
+          try {
+            await mod.default.createTriggerNotification(completeNotification, {
+              type: mod.TriggerType.TIMESTAMP,
+              timestamp: targetMs,
+              alarmManager: {
+                type: mod.AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE,
+              },
+            });
+            return;
+          } catch {
+            // Attempt 3: SET_AND_ALLOW_WHILE_IDLE (never needs exact-alarm permission)
+            try {
+              await mod.default.createTriggerNotification(completeNotification, {
+                type: mod.TriggerType.TIMESTAMP,
+                timestamp: targetMs,
+                alarmManager: {
+                  type: mod.AlarmType.SET_AND_ALLOW_WHILE_IDLE,
+                },
+              });
+              return;
+            } catch {
+              // Fall through to expo-notifications
+            }
+          }
+        }
+      }
+    }
+
+    if (myGen !== scheduleGeneration) return;
+
+    // Fallback for Expo Go / iOS without Notifee
+    try {
+      await Notifications.cancelScheduledNotificationAsync(COMPLETE_NOTIF_ID);
     } catch {
       // Ignore
     }
-  }
+
+    const granted = await ensureExpoNotificationsReady();
+    if (!granted || myGen !== scheduleGeneration) return;
+
+    await displayOngoingNotificationInternal(safeSeconds, targetMs, exerciseName);
+    if (myGen !== scheduleGeneration) return;
+
+    const completeContent: Notifications.NotificationContentInput = {
+      title: 'Descanso finalizado! 💪',
+      body: exerciseName
+        ? `Hora da próxima série — ${exerciseName}`
+        : 'Hora da próxima série!',
+      sound: 'default',
+      priority: Notifications.AndroidNotificationPriority.MAX,
+      vibrate: [0, 300, 150, 300, 150, 500],
+    };
+
+    if (Platform.OS === 'ios') {
+      try {
+        await Notifications.scheduleNotificationAsync({
+          identifier: COMPLETE_NOTIF_ID,
+          content: completeContent,
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+            seconds: Math.max(1, Math.ceil((targetMs - Date.now()) / 1000)),
+            repeats: false,
+          },
+        });
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+
+    // Android expo-notifications fallback chain
+    try {
+      await Notifications.scheduleNotificationAsync({
+        identifier: COMPLETE_NOTIF_ID,
+        content: completeContent,
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: new Date(targetMs),
+          channelId: REST_COMPLETE_CHANNEL_ID,
+          delivery: 'alarmClock',
+        },
+      });
+    } catch {
+      try {
+        await Notifications.scheduleNotificationAsync({
+          identifier: COMPLETE_NOTIF_ID,
+          content: completeContent,
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: new Date(targetMs),
+            channelId: REST_COMPLETE_CHANNEL_ID,
+            delivery: 'bestEffort',
+          },
+        });
+      } catch {
+        // Ignore
+      }
+    }
+  });
+}
+
+/**
+ * Schedules a short 3-second test alarm so the user can verify sound, vibration,
+ * and lockscreen delivery on their physical device from AccountScreen.
+ */
+export async function scheduleTestRestNotification(
+  delaySeconds = 3
+): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  const ready = await ensureNotificationsReady();
+  if (!ready) return false;
+  const targetMs = Date.now() + Math.max(2, delaySeconds) * 1000;
+  await scheduleRestTimerNotification(
+    Math.max(2, delaySeconds),
+    'Teste de Alarme IronPulse',
+    targetMs
+  );
+  return true;
 }

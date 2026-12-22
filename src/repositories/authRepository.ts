@@ -3,7 +3,9 @@ import {
   DEMO_USER_EMAIL,
   DEMO_USER_PASSWORD,
   ensureDemoUserExists,
+  ensurePostgresSchema,
   getDatabase,
+  getNeonClient,
 } from '../database';
 import type {
   LoginInput,
@@ -48,6 +50,29 @@ export class AuthError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'AuthError';
+  }
+}
+
+/**
+ * Queries Neon PostgreSQL for an account by email when logging in or registering
+ * on a new device. Fails silently to null if offline so local SQLite auth never blocks.
+ */
+async function fetchRemoteUserByEmail(
+  email: string,
+  overrideDbUrl?: string
+): Promise<UserRow | null> {
+  const pg = getNeonClient(overrideDbUrl);
+  if (!pg) return null;
+  try {
+    await ensurePostgresSchema(pg);
+    const rows = await pg.query<UserRow>(
+      `SELECT id, name, email, password_hash, password_salt, goal, created_at, updated_at
+       FROM users WHERE email = $1 LIMIT 1`,
+      [email]
+    );
+    return rows[0] ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -108,6 +133,14 @@ export const authRepository = {
       throw new AuthError('Já existe uma conta cadastrada com este e-mail.');
     }
 
+    // Check Neon if online so registering on a second device doesn't shadow an existing cloud account
+    const remoteExisting = await fetchRemoteUserByEmail(email);
+    if (remoteExisting) {
+      throw new AuthError(
+        'Já existe uma conta na nuvem com este e-mail. Use a tela de Login para sincronizar seus dados.'
+      );
+    }
+
     const userId = generateId();
     const ts = nowIso();
     const salt = generateSalt();
@@ -151,12 +184,44 @@ export const authRepository = {
       await ensureDemoUserExists(db);
     }
 
-    const userRow = await db.getFirstAsync<UserRow>(
+    let userRow = await db.getFirstAsync<UserRow>(
       `SELECT * FROM users WHERE email = ?`,
       [email]
     );
 
-    if (!userRow || !verifyPassword(password, userRow.password_salt, userRow.password_hash)) {
+    // Multi-device cloud login fallback: if user isn't on this device yet (or changed password on another device), check Neon
+    if (
+      !userRow ||
+      !verifyPassword(password, userRow.password_salt, userRow.password_hash)
+    ) {
+      const remoteUser = await fetchRemoteUserByEmail(email);
+      if (
+        remoteUser &&
+        verifyPassword(password, remoteUser.password_salt, remoteUser.password_hash)
+      ) {
+        await db.runAsync(
+          `INSERT OR REPLACE INTO users (
+            id, name, email, password_hash, password_salt, goal, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            remoteUser.id,
+            remoteUser.name,
+            remoteUser.email,
+            remoteUser.password_hash,
+            remoteUser.password_salt,
+            remoteUser.goal,
+            remoteUser.created_at,
+            remoteUser.updated_at,
+          ]
+        );
+        userRow = remoteUser;
+      }
+    }
+
+    if (
+      !userRow ||
+      !verifyPassword(password, userRow.password_salt, userRow.password_hash)
+    ) {
       throw new AuthError('E-mail ou senha incorretos.');
     }
 

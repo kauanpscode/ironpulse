@@ -9,6 +9,13 @@ import type {
   WorkoutSessionExercise,
   WorkoutSet,
 } from './domain';
+import type {
+  CustomFood,
+  DailyHabitLog,
+  FavoriteMeal,
+  MealLog,
+  NutritionProfile,
+} from './nutrition';
 
 export interface BackupPayload {
   app: 'IronPulse';
@@ -24,6 +31,12 @@ export interface BackupPayload {
     workoutSets: WorkoutSet[];
     bodyMeasurements: BodyMeasurement[];
     cardioSessions: CardioSession[];
+    // Optional v4+ nutrition & habit fields (backwards-compatible with v1-v3 backups)
+    nutritionProfile?: NutritionProfile | null;
+    customFoods?: CustomFood[];
+    favoriteMeals?: FavoriteMeal[];
+    mealLogs?: MealLog[];
+    dailyHabitLogs?: DailyHabitLog[];
   };
 }
 

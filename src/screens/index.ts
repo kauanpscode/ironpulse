@@ -11,3 +11,4 @@ export * from './ExerciseDetailScreen';
 export * from './ReportsExportScreen';
 export * from './BodyAndCardioScreen';
 export * from './WorkoutDetailScreen';
+export * from './NutritionScreen';

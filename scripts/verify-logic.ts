@@ -24,6 +24,11 @@ import {
   serializeRestTimer,
   shouldTriggerForegroundCompleteAlert,
 } from '../src/utils/restTimer.ts';
+import {
+  applyPortionMultiplierToItems,
+  parseAndSanitizeAiMealJson,
+  updateAiItemGrams,
+} from '../src/utils/aiMealParser.ts';
 import { CURRENT_SCHEMA_VERSION, SCHEMA_STATEMENTS } from '../src/database/schema.ts';
 import { POSTGRES_SCHEMA_STATEMENTS } from '../src/database/postgresSchema.ts';
 import { EQUIPMENT_TYPES, MUSCLE_GROUPS } from '../src/types/domain.ts';
@@ -224,7 +229,60 @@ function runTests(): void {
   assert.equal(targets.proteinG, 176); // 2.2g/kg in cutting
   assert.ok(targets.caloriesTrainingDay > targets.caloriesRestDay);
 
-  // 13. Verify seed covers all 9 muscle groups, 5 equipment types, and starter routines
+  // 13. AI Meal Photo Structured JSON parsing, outlier calorie sanity check & -25%/Padrão/+25% portion scaling
+  const aiParsed = parseAndSanitizeAiMealJson(
+    '```json\n' +
+      JSON.stringify({
+        mealTitle: 'Prato feito: Frango, arroz e feijão',
+        overallConfidence: 'high',
+        notes: 'Grelhado na airfryer',
+        items: [
+          {
+            name: 'Peito de frango grelhado',
+            estimatedGrams: 160,
+            servingLabel: '1 filé grande',
+            kcal: 254,
+            proteinG: 51.2,
+            carbsG: 0,
+            fatG: 4.0,
+            confidence: 'high',
+          },
+          {
+            name: 'Arroz branco cozido',
+            estimatedGrams: 150,
+            servingLabel: '6 col. sopa',
+            kcal: 9999, // simulated hallucinated outlier -> must be reconciled to 4*P + 4*C + 9*F (~192 kcal)
+            proteinG: 3.8,
+            carbsG: 42.0,
+            fatG: 0.3,
+            confidence: 'medium',
+          },
+        ],
+      }) +
+      '\n```'
+  );
+  assert.equal(aiParsed.items.length, 2);
+  assert.equal(aiParsed.items[0]?.estimatedGrams, 160);
+  // Hallucinated 9999 kcal reconciled to ~186 kcal
+  assert.ok(
+    aiParsed.items[1]!.kcal >= 180 && aiParsed.items[1]!.kcal <= 195,
+    `Expected reconciled kcal ~186, got ${aiParsed.items[1]!.kcal}`
+  );
+
+  // -25%, +25%, and back to Padrão (1.0) must be exact & drift-free
+  const minus25 = applyPortionMultiplierToItems(aiParsed.items, 0.75);
+  assert.equal(minus25[0]?.estimatedGrams, 120);
+  const plus25 = applyPortionMultiplierToItems(minus25, 1.25);
+  assert.equal(plus25[0]?.estimatedGrams, 200);
+  const backToStd = applyPortionMultiplierToItems(plus25, 1.0);
+  assert.equal(backToStd[0]?.estimatedGrams, 160);
+
+  // Per-item gram edit rescales macros accurately
+  const editedChicken = updateAiItemGrams(backToStd[0]!, 200, 1.0);
+  assert.equal(editedChicken.estimatedGrams, 200);
+  assert.equal(editedChicken.proteinG, 64);
+
+  // 14. Verify seed covers all 9 muscle groups, 5 equipment types, and starter routines
   const seedSource = fs.readFileSync(
     path.resolve(process.cwd(), 'src/database/seed.ts'),
     'utf8'

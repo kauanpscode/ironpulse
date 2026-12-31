@@ -1,6 +1,7 @@
 import { getActiveUserId, getDatabase } from '../database';
 import {
   MUSCLE_GROUPS,
+  type CrossIntelligenceSummary,
   type ExerciseAnalyticsSummary,
   type ExerciseSessionStats,
   type HeatmapDay,
@@ -17,6 +18,7 @@ import {
   classifyVolumeZone,
   computePercentDelta,
   computeStreaks,
+  computeWeightTrend7d,
   daysBetween,
   detectPlateau,
   detectProgressionSignal,
@@ -535,6 +537,177 @@ export const analyticsRepository = {
       mostTrainedMuscles: sortedDesc.slice(0, 3),
       leastTrainedMuscles: sortedAsc.slice(0, 3),
       averageSessionMinutes: Math.round((currStats?.avg_dur ?? 0) / 60),
+    };
+  },
+
+  async getCrossIntelligenceSummary(
+    windowDays = 28
+  ): Promise<CrossIntelligenceSummary> {
+    const db = await getDatabase();
+    const userId = getActiveUserId();
+    const sinceIso = getStartOfWindowIso(windowDays);
+    const sinceDateKey = sinceIso.slice(0, 10);
+
+    const [bodyRows, mealDayRows, profileRow, setRows] = await Promise.all([
+      db.getAllAsync<{ measured_at: string; weight_kg: number }>(
+        `SELECT measured_at, weight_kg FROM body_measurements
+         WHERE user_id = ? AND deleted_at IS NULL AND measured_at >= ?
+         ORDER BY measured_at ASC`,
+        [userId, sinceDateKey]
+      ),
+      db.getAllAsync<{
+        logged_date: string;
+        day_kcal: number;
+        day_prot: number;
+      }>(
+        `SELECT logged_date,
+                COALESCE(SUM(total_kcal), 0) AS day_kcal,
+                COALESCE(SUM(total_protein_g), 0) AS day_prot
+         FROM meal_logs
+         WHERE user_id = ? AND deleted_at IS NULL AND logged_date >= ?
+         GROUP BY logged_date`,
+        [userId, sinceDateKey]
+      ),
+      db.getFirstAsync<{ protein_g: number; diet_goal: string }>(
+        `SELECT protein_g, diet_goal FROM nutrition_profiles
+         WHERE user_id = ? AND deleted_at IS NULL LIMIT 1`,
+        [userId]
+      ),
+      db.getAllAsync<{
+        exercise_id: string;
+        session_id: string;
+        started_at: string;
+        best_1rm: number;
+      }>(
+        `SELECT wset.exercise_id,
+                ws.id AS session_id,
+                ws.started_at,
+                MAX(wset.estimated_1rm) AS best_1rm
+         FROM workout_sets wset
+         INNER JOIN workout_sessions ws ON ws.id = wset.session_id
+         WHERE ws.user_id = ?
+           AND ws.status = 'completed'
+           AND ws.deleted_at IS NULL
+           AND ws.started_at >= ?
+           AND wset.completed = 1
+           AND wset.set_type != 'W'
+         GROUP BY wset.exercise_id, ws.id
+         ORDER BY ws.started_at ASC`,
+        [userId, sinceIso]
+      ),
+    ]);
+
+    // 1. Weight Trend (7d EMA)
+    const trend = computeWeightTrend7d(
+      bodyRows.map((r) => ({ measuredAt: r.measured_at, weightKg: r.weight_kg }))
+    );
+    const weightStartTrendKg = trend.points[0]?.trendWeightKg ?? null;
+    const weightLatestTrendKg = trend.latestTrendKg;
+    const weightDeltaKg =
+      weightStartTrendKg !== null &&
+      weightLatestTrendKg !== null &&
+      trend.points.length >= 2
+        ? round2(weightLatestTrendKg - weightStartTrendKg)
+        : null;
+
+    // 2. Average 1RM delta across exercises with >= 2 sessions in window
+    const byExercise = new Map<string, number[]>();
+    for (const r of setRows) {
+      if (r.best_1rm <= 0) continue;
+      const arr = byExercise.get(r.exercise_id) ?? [];
+      arr.push(r.best_1rm);
+      byExercise.set(r.exercise_id, arr);
+    }
+
+    const deltasPct: number[] = [];
+    for (const series of byExercise.values()) {
+      if (series.length >= 2) {
+        const first = series[0]!;
+        const last = series[series.length - 1]!;
+        if (first > 0) {
+          deltasPct.push(((last - first) / first) * 100);
+        }
+      }
+    }
+
+    const avg1rmDeltaPct =
+      deltasPct.length > 0
+        ? round2(deltasPct.reduce((s, v) => s + v, 0) / deltasPct.length)
+        : null;
+
+    // 3. Nutrition & Protein Adherence (>= 90% of protein target counts as hit)
+    const proteinTarget = profileRow?.protein_g ?? 160;
+    const nutritionLoggedDays = mealDayRows.length;
+    const proteinHitDays = mealDayRows.filter(
+      (d) => d.day_prot >= proteinTarget * 0.9
+    ).length;
+    const proteinHitRatePct =
+      nutritionLoggedDays > 0
+        ? Math.round((proteinHitDays / nutritionLoggedDays) * 100)
+        : null;
+    const avgDailyKcal =
+      nutritionLoggedDays > 0
+        ? Math.round(
+            mealDayRows.reduce((s, d) => s + d.day_kcal, 0) / nutritionLoggedDays
+          )
+        : null;
+    const avgDailyProteinG =
+      nutritionLoggedDays > 0
+        ? Math.round(
+            mealDayRows.reduce((s, d) => s + d.day_prot, 0) / nutritionLoggedDays
+          )
+        : null;
+
+    // 4. Actionable Cross-Intelligence Diagnostic
+    let insightTitle = 'Construindo Base Cruzada';
+    let insightBody =
+      'Registre peso, treinos e refeições na aba Dieta para destravar diagnósticos cruzados de recomposição, cutting e bulking.';
+    let insightTone: 'success' | 'primary' | 'warning' | 'neutral' = 'neutral';
+
+    if (weightDeltaKg !== null && avg1rmDeltaPct !== null) {
+      if (weightDeltaKg < -0.15 && avg1rmDeltaPct >= -0.5) {
+        insightTitle = 'Cutting / Recomposição Eficiente';
+        insightBody = `Tendência corporal caiu ${weightDeltaKg} kg mantendo/subindo força (${avg1rmDeltaPct >= 0 ? '+' : ''}${avg1rmDeltaPct}% 1RM) — forte sinal de preservação de massa magra.`;
+        insightTone = 'success';
+      } else if (weightDeltaKg < -0.25 && avg1rmDeltaPct < -2.5) {
+        insightTitle = 'Alerta: Queda de Força no Déficit';
+        insightBody = `Peso caiu ${weightDeltaKg} kg com redução de ${avg1rmDeltaPct}% no 1RM. Considere manter proteína alta (${proteinTarget}g) ou reduzir o déficit em ~150 kcal.`;
+        insightTone = 'warning';
+      } else if (weightDeltaKg > 0.15 && avg1rmDeltaPct > 0.5) {
+        insightTitle = 'Bulking Produtivo (Ganho de Força)';
+        insightBody = `Tendência subiu +${weightDeltaKg} kg acompanhada de +${avg1rmDeltaPct}% de evolução média de 1RM nos exercícios rastreados.`;
+        insightTone = 'success';
+      } else if (weightDeltaKg > 0.5 && avg1rmDeltaPct <= 0) {
+        insightTitle = 'Ganho de Peso sem Subida de Carga';
+        insightBody = `Peso subiu +${weightDeltaKg} kg sem aumento de 1RM (${avg1rmDeltaPct}%). Revise superávit calórico, sono ou volume semanal.`;
+        insightTone = 'warning';
+      } else {
+        insightTitle = 'Estabilidade & Progressão Consistente';
+        insightBody = `Peso estável (${weightDeltaKg >= 0 ? '+' : ''}${weightDeltaKg} kg) com variação de ${avg1rmDeltaPct >= 0 ? '+' : ''}${avg1rmDeltaPct}% no 1RM médio.`;
+        insightTone = 'primary';
+      }
+    } else if (avg1rmDeltaPct !== null) {
+      insightTitle = 'Força Monitorada • Adicione Pesagens';
+      insightBody = `Seu 1RM médio variou ${avg1rmDeltaPct >= 0 ? '+' : ''}${avg1rmDeltaPct}% em 28 dias. Registre seu peso 2–3x/semana para correlacionar com a balança.`;
+      insightTone = 'primary';
+    }
+
+    return {
+      windowDays,
+      weightStartTrendKg,
+      weightLatestTrendKg,
+      weightDeltaKg,
+      weeklyWeightRateKg: trend.weeklyRateKg,
+      avg1rmDeltaPct,
+      trackedCompoundCount: deltasPct.length,
+      nutritionLoggedDays,
+      proteinHitDays,
+      proteinHitRatePct,
+      avgDailyKcal,
+      avgDailyProteinG,
+      insightTitle,
+      insightBody,
+      insightTone,
     };
   },
 };

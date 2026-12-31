@@ -315,6 +315,20 @@ export function HomeScreen(): React.JSX.Element {
 
               <View style={styles.dietActionsRow}>
                 <Pressable
+                  onPress={() =>
+                    navigation.navigate('MainTabs', {
+                      screen: 'Nutrition',
+                      params: { openPhotoScanner: true },
+                    })
+                  }
+                  style={[styles.dietQuickBtn, { borderColor: colors.primary, backgroundColor: colors.primaryMuted }]}
+                >
+                  <Ionicons name="camera" size={14} color={colors.primary} />
+                  <Text style={[styles.dietQuickBtnText, { color: colors.primary }]}>
+                    Foto IA
+                  </Text>
+                </Pressable>
+                <Pressable
                   onPress={() => {
                     setQuickWeightInput(trendWeightKg ? String(trendWeightKg) : '');
                     setShowQuickWeight(true);
@@ -323,7 +337,7 @@ export function HomeScreen(): React.JSX.Element {
                 >
                   <Ionicons name="scale-outline" size={14} color={colors.secondary} />
                   <Text style={styles.dietQuickBtnText}>
-                    {trendWeightKg ? `${trendWeightKg} kg • +Peso` : '+ Peso'}
+                    {trendWeightKg ? `${trendWeightKg}kg` : '+Peso'}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -332,7 +346,7 @@ export function HomeScreen(): React.JSX.Element {
                 >
                   <Ionicons name="water-outline" size={14} color={colors.info} />
                   <Text style={styles.dietQuickBtnText}>
-                    +250ml ({(nutritionToday.habit.waterMl / 1000).toFixed(1)}L)
+                    +250ml
                   </Text>
                 </Pressable>
               </View>

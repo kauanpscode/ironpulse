@@ -6,3 +6,4 @@ export * from './exportHelpers';
 export * from './crypto';
 export * from './notifications';
 export * from './restTimer';
+export * from './aiMealParser';

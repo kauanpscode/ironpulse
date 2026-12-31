@@ -27,6 +27,7 @@ import {
 import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import {
   MUSCLE_GROUPS,
+  type CrossIntelligenceSummary,
   type MuscleGroup,
   type PeriodComparisonReport,
   type ReportPeriod,
@@ -43,17 +44,20 @@ export function AnalyticsScreen(): React.JSX.Element {
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState<ReportPeriod>('weekly');
   const [report, setReport] = useState<PeriodComparisonReport | null>(null);
+  const [crossIntel, setCrossIntel] = useState<CrossIntelligenceSummary | null>(null);
   const [tracked, setTracked] = useState<TrackedExerciseListItem[]>([]);
   const [search, setSearch] = useState('');
   const [muscleFilter, setMuscleFilter] = useState<MuscleGroup | 'Todos'>('Todos');
 
   const loadData = useCallback(async () => {
-    const [rep, list] = await Promise.all([
+    const [rep, list, cross] = await Promise.all([
       analyticsRepository.getPeriodComparisonReport(period),
       analyticsRepository.listTrackedExercisesWithAlerts(),
+      analyticsRepository.getCrossIntelligenceSummary(28),
     ]);
     setReport(rep);
     setTracked(list);
+    setCrossIntel(cross);
     setLoading(false);
   }, [period]);
 
@@ -166,6 +170,60 @@ export function AnalyticsScreen(): React.JSX.Element {
               </Pressable>
             ))}
           </View>
+        ) : null}
+
+        {crossIntel ? (
+          <Card style={styles.crossCard}>
+            <View style={styles.crossTop}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.crossOverline}>INTELIGÊNCIA CRUZADA • 28 DIAS</Text>
+                <Text style={styles.crossTitle}>{crossIntel.insightTitle}</Text>
+              </View>
+              <Badge
+                label="Treino × Dieta"
+                tone={crossIntel.insightTone}
+              />
+            </View>
+
+            <View style={styles.crossKpiRow}>
+              <View style={styles.crossKpiTile}>
+                <Text style={styles.crossKpiVal}>
+                  {crossIntel.weightDeltaKg !== null
+                    ? `${crossIntel.weightDeltaKg >= 0 ? '+' : ''}${crossIntel.weightDeltaKg} kg`
+                    : crossIntel.weightLatestTrendKg !== null
+                    ? `${crossIntel.weightLatestTrendKg} kg`
+                    : '—'}
+                </Text>
+                <Text style={styles.crossKpiLbl}>Tendência Peso</Text>
+              </View>
+
+              <View style={styles.crossKpiTile}>
+                <Text
+                  style={[
+                    styles.crossKpiVal,
+                    crossIntel.avg1rmDeltaPct !== null &&
+                      crossIntel.avg1rmDeltaPct > 0 && { color: colors.secondary },
+                  ]}
+                >
+                  {crossIntel.avg1rmDeltaPct !== null
+                    ? `${crossIntel.avg1rmDeltaPct >= 0 ? '+' : ''}${crossIntel.avg1rmDeltaPct}%`
+                    : '—'}
+                </Text>
+                <Text style={styles.crossKpiLbl}>Força (1RM)</Text>
+              </View>
+
+              <View style={styles.crossKpiTile}>
+                <Text style={[styles.crossKpiVal, { color: colors.primary }]}>
+                  {crossIntel.proteinHitRatePct !== null
+                    ? `${crossIntel.proteinHitRatePct}%`
+                    : '—'}
+                </Text>
+                <Text style={styles.crossKpiLbl}>Meta Proteína</Text>
+              </View>
+            </View>
+
+            <Text style={styles.crossBody}>{crossIntel.insightBody}</Text>
+          </Card>
         ) : null}
 
         {report ? (
@@ -442,5 +500,56 @@ const getStyles = createThemedStyles(() => ({
     marginLeft: 'auto',
     flexDirection: 'row',
     gap: 6,
+  },
+  crossCard: {
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  crossTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  crossOverline: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+    color: colors.primary,
+  },
+  crossTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    marginTop: 2,
+  },
+  crossKpiRow: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    marginTop: 2,
+  },
+  crossKpiTile: {
+    flex: 1,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs,
+    alignItems: 'center',
+  },
+  crossKpiVal: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: colors.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  crossKpiLbl: {
+    fontSize: 10,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  crossBody: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    lineHeight: 17,
   },
 }));

@@ -149,3 +149,21 @@ export type BodyMetricKey =
   | 'chestCm'
   | 'waistCm'
   | 'thighCm';
+
+export interface CrossIntelligenceSummary {
+  windowDays: number;
+  weightStartTrendKg: number | null;
+  weightLatestTrendKg: number | null;
+  weightDeltaKg: number | null;
+  weeklyWeightRateKg: number | null;
+  avg1rmDeltaPct: number | null;
+  trackedCompoundCount: number;
+  nutritionLoggedDays: number;
+  proteinHitDays: number;
+  proteinHitRatePct: number | null;
+  avgDailyKcal: number | null;
+  avgDailyProteinG: number | null;
+  insightTitle: string;
+  insightBody: string;
+  insightTone: 'success' | 'primary' | 'warning' | 'neutral';
+}

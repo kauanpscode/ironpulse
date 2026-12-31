@@ -14,6 +14,7 @@ import {
   ExerciseLibraryScreen,
   HomeScreen,
   LoginScreen,
+  MealPhotoReviewScreen,
   NutritionScreen,
   RegisterScreen,
   ReportsExportScreen,
@@ -176,6 +177,11 @@ function AuthenticatedNavigator(): React.JSX.Element {
         name="WorkoutDetail"
         component={WorkoutDetailScreen}
         options={{ title: 'Detalhes do Treino' }}
+      />
+      <Stack.Screen
+        name="MealPhotoReview"
+        component={MealPhotoReviewScreen}
+        options={{ title: 'Revisar Prato (IA)' }}
       />
       <Stack.Screen
         name="ReportsExport"

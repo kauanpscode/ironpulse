@@ -1,4 +1,5 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { AiMealEstimateResult, MealSlot } from './nutrition';
 
 export type AuthStackParamList = {
   Login: undefined;
@@ -8,7 +9,7 @@ export type AuthStackParamList = {
 export type MainTabParamList = {
   Home: undefined;
   Routines: undefined;
-  Nutrition: undefined;
+  Nutrition: { openPhotoScanner?: boolean } | undefined;
   Analytics: undefined;
   BodyAndCardio: undefined;
 };
@@ -31,6 +32,13 @@ export type RootStackParamList = {
   };
   WorkoutDetail: {
     sessionId: string;
+  };
+  MealPhotoReview: {
+    photoUri: string;
+    loggedDate: string;
+    defaultSlot: MealSlot;
+    userContext: string;
+    estimate: AiMealEstimateResult;
   };
   ReportsExport: undefined;
   Account: undefined;

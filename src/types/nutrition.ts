@@ -282,3 +282,29 @@ export interface CloudSyncSummary {
   lastSyncedAt: string | null;
   lastError: string | null;
 }
+
+export interface AiMealEstimatedItem {
+  id: string;
+  name: string;
+  estimatedGrams: number;
+  baseGrams: number;
+  servingLabel: string;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  kcalPer100g: number;
+  proteinPer100g: number;
+  carbsPer100g: number;
+  fatPer100g: number;
+  confidence: 'high' | 'medium' | 'low';
+  foodRefType: 'ai_estimated' | 'taco' | 'custom';
+  foodRefId: string | null;
+}
+
+export interface AiMealEstimateResult {
+  mealTitle: string;
+  overallConfidence: 'high' | 'medium' | 'low';
+  notes: string;
+  items: AiMealEstimatedItem[];
+}

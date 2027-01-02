@@ -7,8 +7,13 @@ import type { AiMealEstimateResult } from '../types';
 import { generateId, parseAndSanitizeAiMealJson } from '../utils';
 
 const GEMINI_API_KEY_META = 'gemini_api_key_v1';
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'] as const;
-const REQUEST_TIMEOUT_MS = 20000;
+const GEMINI_MODELS = [
+  'gemini-flash-latest',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+] as const;
+const REQUEST_TIMEOUT_MS = 35000;
 
 export type AiPhotoErrorCode =
   | 'CANCELED'
@@ -325,9 +330,9 @@ export async function analyzeMealPhotoWithGemini(params: {
             'Limite temporário de requisições da API Gemini atingido. Aguarde alguns segundos ou use a busca TACO.'
           );
         }
-        // If 404 (model unavailable on region/account), try next model in GEMINI_MODELS
-        if (response.status === 404) {
-          lastErr = new Error(`Model ${model} unavailable`);
+        // If 404 (model unavailable on region/account) or 5xx (temporary overload), try next model in GEMINI_MODELS
+        if (response.status === 404 || response.status >= 500) {
+          lastErr = new Error(`Model ${model} unavailable (${response.status})`);
           continue;
         }
         throw new NutritionAiError(
@@ -339,13 +344,16 @@ export async function analyzeMealPhotoWithGemini(params: {
       const payload = (await response.json()) as {
         candidates?: Array<{
           content?: {
-            parts?: Array<{ text?: string }>;
+            parts?: Array<{ text?: string; thought?: boolean }>;
           };
         }>;
       };
 
-      const rawJsonText =
-        payload.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+      const parts = payload.candidates?.[0]?.content?.parts ?? [];
+      const nonThoughtPart = [...parts]
+        .reverse()
+        .find((p) => typeof p.text === 'string' && p.text.trim().length > 0 && !p.thought);
+      const rawJsonText = nonThoughtPart?.text ?? parts[0]?.text ?? '';
 
       if (!rawJsonText) {
         throw new NutritionAiError(

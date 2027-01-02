@@ -14,10 +14,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Badge, Button, Card, Chip } from '../components';
 import { useAppContext, useAuth, useTheme } from '../context';
 import { analyticsRepository, routineRepository } from '../repositories';
-import {
-  hasGeminiApiKeyConfigured,
-  saveCustomGeminiApiKey,
-} from '../services/nutritionAiService';
 import { colors, radii, spacing, typography, createThemedStyles } from '../theme';
 import { TRAINING_GOALS, type TrainingGoal } from '../types';
 import {
@@ -46,9 +42,6 @@ export function AccountScreen(): React.JSX.Element {
   const [profileFeedback, setProfileFeedback] = useState<string | null>(null);
   const [notifDiag, setNotifDiag] = useState<NotificationDiagnostics | null>(null);
   const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
-  const [geminiConfigured, setGeminiConfigured] = useState(false);
-  const [geminiKeyInput, setGeminiKeyInput] = useState('');
-  const [geminiFeedback, setGeminiFeedback] = useState<string | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -114,11 +107,10 @@ export function AccountScreen(): React.JSX.Element {
     setName(user.name);
     setGoal(user.goal);
     void (async () => {
-      const [streak, routines, diag, hasKey] = await Promise.all([
+      const [streak, routines, diag] = await Promise.all([
         analyticsRepository.getStreakSummary(),
         routineRepository.listWithDays(),
         getNotificationDiagnostics(),
-        hasGeminiApiKeyConfigured(),
       ]);
       setStats({
         totalWorkouts: streak.totalWorkoutsAllTime,
@@ -126,23 +118,8 @@ export function AccountScreen(): React.JSX.Element {
         routinesCount: routines.length,
       });
       setNotifDiag(diag);
-      setGeminiConfigured(hasKey);
     })();
   }, [user]);
-
-  const handleSaveGeminiKey = async (): Promise<void> => {
-    if (geminiKeyInput.trim().length < 15) {
-      Alert.alert(
-        'Chave inválida',
-        'Informe uma chave válida do Google AI Studio (AIza...).'
-      );
-      return;
-    }
-    await saveCustomGeminiApiKey(geminiKeyInput.trim());
-    setGeminiKeyInput('');
-    setGeminiConfigured(true);
-    setGeminiFeedback('Chave Google Gemini salva localmente neste aparelho!');
-  };
 
   const handleTestRestNotification = async (): Promise<void> => {
     setNotifFeedback('Agendando teste para 3 segundos...');
@@ -343,41 +320,6 @@ export function AccountScreen(): React.JSX.Element {
             size="md"
             fullWidth
             onPress={() => void handleTestRestNotification()}
-          />
-        </Card>
-
-        <Card style={styles.sectionCard}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={styles.sectionTitle}>IA por Foto (Google Gemini)</Text>
-            <Badge
-              label={geminiConfigured ? 'Configurada' : 'Pendente'}
-              tone={geminiConfigured ? 'success' : 'warning'}
-            />
-          </View>
-          <Text style={styles.label}>
-            Usada para calcular calorias e proteína pela foto do prato (Gemini Flash). Crie gratuitamente em aistudio.google.com — salva apenas localmente no aparelho.
-          </Text>
-          <TextInput
-            value={geminiKeyInput}
-            onChangeText={setGeminiKeyInput}
-            placeholder={
-              geminiConfigured
-                ? 'Cole uma nova chave para substituir...'
-                : 'AIzaSy...'
-            }
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            secureTextEntry
-            style={styles.input}
-          />
-          {geminiFeedback ? <Text style={styles.okText}>{geminiFeedback}</Text> : null}
-          <Button
-            title={geminiConfigured ? 'Atualizar Chave Gemini' : 'Salvar Chave Gemini'}
-            variant="secondary"
-            size="md"
-            fullWidth
-            onPress={() => void handleSaveGeminiKey()}
           />
         </Card>
 

@@ -31,10 +31,8 @@ import { useAppContext } from '../context';
 import { bodyRepository, nutritionRepository } from '../repositories';
 import {
   analyzeMealPhotoWithGemini,
-  hasGeminiApiKeyConfigured,
   NutritionAiError,
   pickAndCompressMealPhoto,
-  saveCustomGeminiApiKey,
 } from '../services/nutritionAiService';
 import { colors, createThemedStyles, radii, spacing, typography } from '../theme';
 import {
@@ -156,8 +154,6 @@ export function NutritionScreen(): React.JSX.Element {
     code: string;
     message: string;
   } | null>(null);
-  const [hasApiKey, setHasApiKey] = useState(true);
-  const [inlineKeyInput, setInlineKeyInput] = useState('');
 
   const flashBanner = useCallback((msg: string) => {
     setBannerMsg(msg);
@@ -167,16 +163,14 @@ export function NutritionScreen(): React.JSX.Element {
   }, []);
 
   const loadAll = useCallback(async () => {
-    const [prof, sum, favs, keyOk] = await Promise.all([
+    const [prof, sum, favs] = await Promise.all([
       nutritionRepository.getOrCreateProfile(),
       nutritionRepository.getDailySummary(selectedDate),
       nutritionRepository.listFavorites(),
-      hasGeminiApiKeyConfigured(),
     ]);
     setProfile(prof);
     setSummary(sum);
     setFavorites(favs);
-    setHasApiKey(keyOk);
     setLoading(false);
   }, [selectedDate]);
 
@@ -202,22 +196,6 @@ export function NutritionScreen(): React.JSX.Element {
       openPhotoScanner();
     }
   }, [route.params?.openPhotoScanner, openPhotoScanner]);
-
-  const handleSaveInlineGeminiKey = async (): Promise<void> => {
-    if (inlineKeyInput.trim().length < 15) {
-      Alert.alert(
-        'Chave inválida',
-        'Cole sua API Key do Google AI Studio (começa com AIza...).'
-      );
-      return;
-    }
-    await saveCustomGeminiApiKey(inlineKeyInput.trim());
-    setInlineKeyInput('');
-    setHasApiKey(true);
-    setPhotoError(null);
-    void hapticSuccess();
-    flashBanner('Chave Gemini salva no aparelho!');
-  };
 
   const handleCaptureAndAnalyze = async (
     source: 'camera' | 'gallery'
@@ -246,9 +224,6 @@ export function NutritionScreen(): React.JSX.Element {
       setAnalyzingPhoto(false);
       if (err instanceof NutritionAiError) {
         if (err.code === 'CANCELED') return;
-        if (err.code === 'MISSING_API_KEY' || err.code === 'INVALID_API_KEY') {
-          setHasApiKey(false);
-        }
         setPhotoError({ code: err.code, message: err.message });
         return;
       }
@@ -1584,34 +1559,6 @@ export function NutritionScreen(): React.JSX.Element {
           editable={!analyzingPhoto}
         />
 
-        {!hasApiKey ? (
-          <View style={styles.apiKeySetupBox}>
-            <View style={styles.apiKeyHeader}>
-              <Ionicons name="key-outline" size={16} color={colors.warning} />
-              <Text style={styles.apiKeyTitle}>Configurar Chave Google Gemini</Text>
-            </View>
-            <Text style={styles.apiKeyDesc}>
-              Cole sua chave gratuita do Google AI Studio (aistudio.google.com). Ela fica salva apenas no seu aparelho.
-            </Text>
-            <TextInput
-              value={inlineKeyInput}
-              onChangeText={setInlineKeyInput}
-              placeholder="AIzaSy..."
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={styles.input}
-            />
-            <Button
-              title="Salvar Chave Gemini"
-              variant="secondary"
-              size="sm"
-              fullWidth
-              onPress={() => void handleSaveInlineGeminiKey()}
-            />
-          </View>
-        ) : null}
-
         {analyzingPhoto ? (
           <View style={styles.analyzingBox}>
             <ActivityIndicator size="large" color={colors.primary} />
@@ -1629,7 +1576,6 @@ export function NutritionScreen(): React.JSX.Element {
                 title="Tirar Foto"
                 size="lg"
                 fullWidth
-                disabled={!hasApiKey}
                 onPress={() => void handleCaptureAndAnalyze('camera')}
                 icon={<Ionicons name="camera" size={18} color={colors.textInverse} />}
               />
@@ -1640,7 +1586,6 @@ export function NutritionScreen(): React.JSX.Element {
                 variant="secondary"
                 size="lg"
                 fullWidth
-                disabled={!hasApiKey}
                 onPress={() => void handleCaptureAndAnalyze('gallery')}
                 icon={<Ionicons name="images" size={18} color={colors.textInverse} />}
               />

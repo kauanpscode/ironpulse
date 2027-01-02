@@ -2,11 +2,9 @@ import { Platform } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { getDatabase } from '../database';
 import type { AiMealEstimateResult } from '../types';
 import { generateId, parseAndSanitizeAiMealJson } from '../utils';
 
-const GEMINI_API_KEY_META = 'gemini_api_key_v1';
 const GEMINI_MODELS = [
   'gemini-flash-latest',
   'gemini-3.5-flash',
@@ -42,45 +40,13 @@ export interface CompressedMealPhoto {
 }
 
 /**
- * Resolves the Gemini API key:
- * 1. User-configured key stored locally in SQLite schema_meta (editable anytime inside the app).
- * 2. Fallback to EXPO_PUBLIC_GEMINI_API_KEY environment variable (.env.local).
+ * Resolves the built-in Gemini API key configured at build time via EXPO_PUBLIC_GEMINI_API_KEY.
  */
-export async function getConfiguredGeminiApiKey(): Promise<string | null> {
-  try {
-    const db = await getDatabase();
-    const row = await db.getFirstAsync<{ value: string }>(
-      `SELECT value FROM schema_meta WHERE key = ?`,
-      [GEMINI_API_KEY_META]
-    );
-    const localKey = row?.value?.trim();
-    if (localKey) return localKey;
-  } catch {
-    // Ignore DB read issues and check env
-  }
-
+export function getConfiguredGeminiApiKey(): string | null {
   const envObj =
     typeof process !== 'undefined' && process.env ? process.env : undefined;
   const envKey = envObj?.EXPO_PUBLIC_GEMINI_API_KEY?.trim() || '';
   return envKey.length > 10 ? envKey : null;
-}
-
-export async function saveCustomGeminiApiKey(apiKey: string): Promise<void> {
-  const db = await getDatabase();
-  const clean = apiKey.trim();
-  if (!clean) {
-    await db.runAsync(`DELETE FROM schema_meta WHERE key = ?`, [GEMINI_API_KEY_META]);
-    return;
-  }
-  await db.runAsync(
-    `INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?, ?)`,
-    [GEMINI_API_KEY_META, clean]
-  );
-}
-
-export async function hasGeminiApiKeyConfigured(): Promise<boolean> {
-  const key = await getConfiguredGeminiApiKey();
-  return Boolean(key);
 }
 
 /**
@@ -269,11 +235,11 @@ export async function analyzeMealPhotoWithGemini(params: {
   base64Jpeg: string;
   userContext?: string;
 }): Promise<AiMealEstimateResult> {
-  const apiKey = await getConfiguredGeminiApiKey();
+  const apiKey = getConfiguredGeminiApiKey();
   if (!apiKey) {
     throw new NutritionAiError(
       'MISSING_API_KEY',
-      'Configure sua chave gratuita da API Google Gemini para analisar pratos por foto.'
+      'Serviço de análise por foto indisponível no momento. Use a Tabela TACO offline ou Quick Add.'
     );
   }
 
@@ -320,7 +286,7 @@ export async function analyzeMealPhotoWithGemini(params: {
           if (errBody.toLowerCase().includes('api_key') || errBody.toLowerCase().includes('key not valid') || response.status === 401 || response.status === 403) {
             throw new NutritionAiError(
               'INVALID_API_KEY',
-              'Chave da API Gemini inválida ou sem permissão. Verifique a chave configurada.'
+              'Serviço de análise por foto indisponível no momento. Use a Tabela TACO offline ou Quick Add.'
             );
           }
         }
